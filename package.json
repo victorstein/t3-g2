@@ -1,7 +1,7 @@
 {
   "name": "t3-code-g2",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite --mode personal",
@@ -13,7 +13,9 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "npm run build && playwright test",
     "typecheck": "tsc --noEmit",
-    "pack:personal": "tsc --noEmit && vite build --mode personal && node scripts/pack.mjs --personal"
+    "pack:personal": "tsc --noEmit && vite build --mode personal && node scripts/pack.mjs --personal",
+    "pack:widget": "npm run pack -- --widget",
+    "build:widget-server": "vite build --ssr src/widget/serve.ts --outDir build/widget-server"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

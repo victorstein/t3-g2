@@ -33,3 +33,9 @@ execFileSync('node', ['scripts/check-urls.mjs', 'build/app.json', 'dist'], { std
 execFileSync('npx', ['evenhub', 'pack', 'build/app.json', 'dist', '-o', 't3-g2.ehpk'], { stdio: 'inherit' })
 // A public package must carry no private address at all: check the packer's inputs and its output.
 if (!personal) execFileSync('node', ['scripts/check-public-package.mjs', 'build/app.json', 'dist', 't3-g2.ehpk'], { stdio: 'inherit' })
+
+// The owner's own beta: the checked public build plus the dashboard widget, which needs a private address.
+if (process.argv.includes('--widget')) {
+  execFileSync('node', ['scripts/add-widget.mjs'], { stdio: 'inherit' })
+  execFileSync('npx', ['evenhub', 'pack', 'build/app.json', 'dist', '-o', 't3-g2-widget.ehpk'], { stdio: 'inherit' })
+}

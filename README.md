@@ -109,6 +109,10 @@ VITE_T3_CANDIDATES=https://my-mac.my-tailnet.ts.net,https://my-server.my-tailnet
 
 Build with `npm run pack:personal`. Never commit `.env.personal.local` or share a personal package publicly. Personal builds also enable Snap & Ask (voice + photo messages) via the `VITE_FEATURE_SNAP` flag.
 
+### Dashboard widget
+
+An optional widget for the glasses' own dashboard, fed by your Mac over your tailnet: see [docs/widget.md](docs/widget.md).
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor setup, the full CI command reference, and release instructions.
 
 ### Development / CI

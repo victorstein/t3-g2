@@ -1,0 +1,86 @@
+{
+  "card": {
+    "containerTotalNum": 3,
+    "textObject": [
+      {
+        "containerID": 1,
+        "containerName": "counts",
+        "xPosition": 16,
+        "yPosition": 16,
+        "width": 320,
+        "height": 56,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "longest",
+        "xPosition": 16,
+        "yPosition": 100,
+        "width": 320,
+        "height": 84,
+        "content": ""
+      },
+      {
+        "containerID": 3,
+        "containerName": "readAt",
+        "xPosition": 16,
+        "yPosition": 240,
+        "width": 320,
+        "height": 28,
+        "content": ""
+      }
+    ],
+    "imageObject": []
+  },
+  "expanded": {
+    "containerTotalNum": 5,
+    "textObject": [
+      {
+        "containerID": 1,
+        "containerName": "summary",
+        "xPosition": 16,
+        "yPosition": 16,
+        "width": 544,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "titles",
+        "xPosition": 16,
+        "yPosition": 56,
+        "width": 352,
+        "height": 168,
+        "content": ""
+      },
+      {
+        "containerID": 3,
+        "containerName": "states",
+        "xPosition": 384,
+        "yPosition": 56,
+        "width": 176,
+        "height": 168,
+        "content": ""
+      },
+      {
+        "containerID": 4,
+        "containerName": "readAtLong",
+        "xPosition": 16,
+        "yPosition": 244,
+        "width": 416,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 5,
+        "containerName": "version",
+        "xPosition": 480,
+        "yPosition": 244,
+        "width": 80,
+        "height": 28,
+        "content": ""
+      }
+    ],
+    "imageObject": []
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "layout": "layout.json",
+  "config": {},
+  "interval": {
+    "seconds": 60
+  },
+  "data": {
+    "interval": 60,
+    "endpoint": "WIDGET_URL",
+    "request": {
+      "method": "GET",
+      "url": "WIDGET_URL"
+    },
+    "responseMap": {
+      "counts": "$.counts",
+      "longest": "$.longest",
+      "summary": "$.summary",
+      "titles": "$.titles",
+      "states": "$.states",
+      "readAt": "$.readAt",
+      "readAtLong": "$.readAtLong",
+      "version": "$.version"
+    }
+  },
+  "defaultData": {
+    "config": {},
+    "response": {
+      "counts": "No T3 data yet",
+      "longest": "Is Tailscale on?",
+      "summary": "No T3 data yet",
+      "titles": "Is Tailscale on?",
+      "states": "",
+      "readAt": "",
+      "readAtLong": "",
+      "version": ""
+    }
+  },
+  "bindings": {
+    "counts": {
+      "from": "data.counts"
+    },
+    "longest": {
+      "from": "data.longest"
+    },
+    "summary": {
+      "from": "data.summary"
+    },
+    "titles": {
+      "from": "data.titles"
+    },
+    "states": {
+      "from": "data.states"
+    },
+    "readAt": {
+      "from": "data.readAt"
+    },
+    "readAtLong": {
+      "from": "data.readAtLong"
+    },
+    "version": {
+      "from": "data.version"
+    }
+  }
+}

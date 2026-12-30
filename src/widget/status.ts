@@ -1,0 +1,109 @@
+import { clipWidth, fitWidth } from '../glasses/font'
+import { MARK } from '../glasses/screens'
+import { isSnoozed } from '../t3/pinned'
+import type { ShellSnapshot, ThreadShell } from '../t3/types'
+
+export const ROWS = 6
+export const CARD_TEXT_PX = 320
+export const TITLE_PX = 352
+export const STATE_PX = 176
+
+interface BackgroundTask {
+  taskId: string
+  kind: string
+  awaited?: boolean
+  needsUserAction?: boolean
+  needsUserActionAt?: string
+}
+
+export interface WidgetThread extends ThreadShell {
+  pendingRuntimeRequest: { kind: string; createdAt: string; userOnly?: boolean } | null
+  pendingBackgroundTasks?: BackgroundTask[]
+  runningSubagentCount?: number
+  latestRunStartedAt?: string | null
+  latestRunBackgroundWake?: boolean
+}
+
+interface Row { title: string; state: string; since: number }
+
+const isSubagent = (t: WidgetThread) => t.lineage.relationshipToParent === 'subagent'
+
+// The rules below follow T3's own `resolveThreadAwarenessPhaseV2` and `subagentUserWait` (T3 Code beta,
+// December 2026). There a run with status `waiting` is still working: it does not wait for the person.
+function needsYou(t: WidgetThread): Row | null {
+  const request = t.pendingRuntimeRequest
+  if (request && request.kind !== 'auth_refresh' && (!isSubagent(t) || subagentAsksThePerson(t))) {
+    return { title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: Date.parse(request.createdAt) }
+  }
+  const handover = t.pendingBackgroundTasks?.find(task => task.needsUserAction)
+  return handover ? { title: t.title, state: 'Your step', since: Date.parse(handover.needsUserActionAt ?? t.updatedAt) } : null
+}
+
+function subagentAsksThePerson(t: WidgetThread): boolean {
+  const request = t.pendingRuntimeRequest!
+  if (request.userOnly) return true
+  return request.kind !== 'user_input' && (t.activityRunStatus != null || (t.runningSubagentCount ?? 0) > 0)
+}
+
+const holdsCompletion = (t: WidgetThread) => (t.pendingBackgroundTasks ?? []).some(task =>
+  task.awaited || task.kind === 'subagent' || task.kind === 'background_task' ||
+  (task.kind === 'monitor' && t.latestRunBackgroundWake && !task.taskId.startsWith('pull-request-watch:')))
+
+function working(t: WidgetThread): Row | null {
+  if (isSubagent(t)) return null
+  const status = t.activityRunStatus ?? t.status
+  const active = ['preparing', 'starting', 'running', 'waiting'].includes(status) || (status === 'completed' && holdsCompletion(t))
+  return active ? { title: t.title, state: 'Working', since: Date.parse(t.activityRunStartedAt ?? t.latestRunStartedAt ?? t.updatedAt) } : null
+}
+
+export function duration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000)
+  if (!(minutes >= 1)) return '< 1 min'
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h`
+  return `${Math.floor(minutes / 1440)} days`
+}
+
+const clock = (now: Date) => now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+
+function view(now: Date, version: string, texts: Partial<Record<'counts' | 'longest' | 'summary' | 'titles' | 'states', string>>) {
+  return {
+    counts: '', longest: '', summary: '', titles: '', states: '', ...texts,
+    readAt: `As of ${clock(now)}`,
+    readAtLong: `As of ${clock(now)}, new every minute`,
+    version: version && `v${version}`,
+  }
+}
+
+export type WidgetView = ReturnType<typeof view>
+
+export function problemView(problem: string, advice: string, now: Date, version = ''): WidgetView {
+  return view(now, version, { counts: problem, longest: advice, summary: problem, titles: advice })
+}
+
+export function statusView(snapshot: ShellSnapshot, now: Date, version = ''): WidgetView {
+  const threads = (snapshot.threads as WidgetThread[]).filter(t => !t.archivedAt && !t.deletedAt && !isSnoozed(t, now.getTime()))
+  const longestFirst = (a: Row, b: Row) => a.since - b.since
+  const asking = threads.flatMap(t => needsYou(t) ?? []).sort(longestFirst)
+  const busy = threads.flatMap(t => (needsYou(t) ? [] : working(t) ?? [])).sort(longestFirst)
+
+  if (!asking.length && !busy.length) {
+    return view(now, version, { counts: 'Nothing running', longest: 'Nothing needs you', summary: 'Nothing running', titles: 'Nothing needs you' })
+  }
+
+  const askingCount = asking.length ? `${MARK.ask} ${asking.length} ${asking.length === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'
+  const busyCount = `${MARK.run} ${busy.length} working`
+  const howLong = (row: Row) => `${row.state} ${duration(now.getTime() - row.since)}`
+  const rows = [...asking, ...busy]
+  const shown = rows.length > ROWS ? rows.slice(0, ROWS - 1) : rows
+  const hidden = rows.length - shown.length
+  const mark = (row: Row) => (asking.includes(row) ? MARK.ask : MARK.run)
+
+  return view(now, version, {
+    counts: `${askingCount}\n${busyCount}`,
+    longest: asking[0] ? `Waiting longest\n${fitWidth(asking[0].title, CARD_TEXT_PX)}\n${howLong(asking[0])}` : '',
+    summary: `${askingCount}    ${busyCount}`,
+    titles: [...shown.map(row => fitWidth(`${mark(row)} ${row.title}`, TITLE_PX)), ...(hidden ? [`${hidden} more`] : [])].join('\n'),
+    states: shown.map(row => clipWidth(howLong(row), STATE_PX)).join('\n'),
+  })
+}
