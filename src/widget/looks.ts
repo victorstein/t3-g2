@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 export type Pose = 'work' | 'ask' | 'rage' | 'sleep' | 'away' | 'free'
 export interface Look { name: string; hat: string; item: string; pictures: Partial<Record<Pose, unknown>> }
 
-/** `art` is the owner's desks.json. `worn` is who wears what, by thread id; `desksView` brings it up to date. */
-export interface Wardrobe { art?: unknown; worn?: unknown }
+/** `art` is the owner's desks.json. `worn` is who wore what, by thread id. `desksView` sets `wearing`, to be remembered. */
+export interface Wardrobe { art?: unknown; worn?: unknown; wearing?: Record<string, string> }
 
 /** One look for every pair of a hat and a desk item in the file. */
 export function looksIn(art: unknown): Look[] {
@@ -12,7 +12,7 @@ export function looksIn(art: unknown): Look[] {
   const looks = new Map<string, Look>()
   for (const [i, pictures] of art.entries()) {
     if (typeof pictures !== 'object' || !pictures) continue
-    const [hat, item] = [String(pictures.hat ?? i), String(pictures.item ?? i)]
+    const [hat, item] = [pictures.hat, pictures.item].map(piece => (typeof piece === 'string' ? piece : String(i)))
     looks.set(`${hat}+${item}`, { name: `${hat}+${item}`, hat, item, pictures })
   }
   return [...looks.values()]
@@ -47,7 +47,7 @@ export function dress(ids: string[], looks: Look[], worn: unknown): Record<strin
     if (look && ![...cast.values()].includes(look)) cast.set(id, look)
   }
   for (const id of present) if (!cast.has(id)) cast.set(id, choose(id, looks, [...cast.values()]))
-  return Object.fromEntries([...cast].map(([id, look]) => [id, look.name]))
+  return Object.fromEntries([...cast].map(([id, look]) => [id, look.name]).sort())
 }
 
 /** Four looks for when nobody works: a new cast every day, not every minute. */

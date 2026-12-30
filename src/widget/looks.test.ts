@@ -33,8 +33,12 @@ describe('the look of a thread', () => {
     expect(new Set(alone.map(itemOf)).size).toBe(8)
     expect(new Set(alone).size).toBe(64)
   })
-  it('is the same again without the memory, unless another one has it', () => {
-    expect(dress(['a'], looks, {})).toEqual(dress(['a'], looks, undefined))
+  it('is the same again without the memory, unless another one has a piece of it', () => {
+    const own = (id: string) => dress([id], looks, undefined)[id]
+    const twin = ids(1000, 1).find(id => own(id) === own('thread-0'))!
+    const pair = dress(['thread-0', twin], looks, undefined)
+    expect(pair['thread-0']).toBe(own('thread-0'))
+    expect(hatOf(pair[twin])).not.toBe(hatOf(own(twin)))
   })
   it('does not change when hats and items are added', () => {
     const start = dress(ids(4), looks, {})
@@ -80,7 +84,9 @@ describe('no two equal ones on a screen, over long random days', () => {
         if (forgot) wardrobe.worn = random() < 0.5 ? undefined : { [threads[0]?.id ?? 'x']: 'gone+gone' }
         const away = random() < 0.05
         const at = new Date(now)
+        wardrobe.wearing = undefined
         const view = away ? problemView('Away', 'Really', at, '', wardrobe) : statusView({ threads, projects: [] }, at, '', wardrobe)
+        if (wardrobe.wearing) wardrobe.worn = wardrobe.wearing
         const shown = [view.desk1, view.desk2, view.desk3, view.desk4].map(png => png.split('|'))
         const people = shown.filter(([, , pose]) => pose !== 'free').map(([, look]) => look)
         expect(people).toHaveLength(away || !threads.length ? 4 : Math.min(4, threads.length))
@@ -98,14 +104,29 @@ describe('no two equal ones on a screen, over long random days', () => {
   })
 })
 
+it('nobody is forgotten when the pictures cannot be read for once, or T3 is away', () => {
+  const thread = { id: 'a', projectId: 'p', title: 'a', status: 'running', activityRunStatus: 'running', lineage: {}, createdAt: '', updatedAt: '', archivedAt: null, deletedAt: null, pendingRuntimeRequest: null } as WidgetThread
+  const now = new Date()
+  const wearing = (art: unknown, away = false) => {
+    const wardrobe: Wardrobe = { art, worn: { a: 'hat1+item1' } }
+    if (away) problemView('a', 'b', now, '', wardrobe)
+    else statusView({ threads: [thread], projects: [] }, now, '', wardrobe)
+    return wardrobe.wearing
+  }
+  expect(wearing(undefined)).toBeUndefined()
+  expect(wearing(art(8, 8), true)).toBeUndefined()
+  expect(wearing(art(8, 8))).toEqual({ a: 'hat1+item1' })
+})
+
 it('the sleeping cast lasts a day and has no doubles', () => {
   const at = (day: number, hour: number) => castOfTheDay(looks, new Date(2026, 0, day, hour)).map(look => look?.name)
   expect(at(5, 0)).toEqual(at(5, 23))
-  expect(new Set(at(5, 0)).size).toBe(4)
+  for (let day = 1; day <= 366; day++) expect(new Set(castOfTheDay(looks, new Date(2026, 0, day)).map(look => look!.hat)).size, 'the outlines show only the hat').toBe(4)
   expect(new Set(Array.from({ length: 14 }, (_, day) => at(day + 1, 9).join())).size).toBeGreaterThan(10)
 })
 
 it('reads only what looks like a list of looks', () => {
+  expect(looksIn([{ hat: { toString: 1 }, item: 7 }]).map(look => look.name)).toEqual(['0+0'])
   for (const art of [undefined, null, {}, 'x', [], [null, 3, 'x']]) expect(looksIn(art)).toEqual([])
   expect(dress(ids(3), [], {})).toEqual({})
   expect(castOfTheDay([], new Date())).toEqual([undefined, undefined, undefined, undefined])

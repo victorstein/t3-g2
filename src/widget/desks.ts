@@ -42,7 +42,7 @@ export function desksView({ asking, busy }: Agents, now: Date, wardrobe: Wardrob
   const rows = [...asking, ...busy]
   const looks = looksIn(wardrobe.art)
   const worn = dress(rows.map(row => row.id), looks, wardrobe.worn)
-  wardrobe.worn = worn
+  if (looks.length) wardrobe.wearing = worn // without the pictures nobody was dressed, and the memory stays as it was
   const asleep = castOfTheDay(looks, now)
   const waited = (row: Row) => now.getTime() - row.since
   const time = (row: Row) => duration(waited(row))

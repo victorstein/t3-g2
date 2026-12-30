@@ -31,7 +31,7 @@ The repository and the app carry only an empty desk. The rest is yours to draw: 
 
 `ask` waits for you, `rage` has waited 30 minutes, `sleep` is for nothing running, `away` for T3 not reachable, `free` for an unused desk. A missing or broken file or picture leaves that desk blank; the text always shows.
 
-A thread gets a hat and an item at random when it appears, drawn from its id, and keeps them while it is on the widget. `~/.config/t3-g2-widget/looks.json` remembers who wears what, so that nobody changes when another thread comes or goes. Without that file the draws are the same again, except where two threads drew the same look. No two on a screen look the same, as long as there are at least four hats (`away` shows only the hat). The sleeping ones change once a day.
+A thread gets a hat and an item at random when it appears, drawn from its id, and keeps them while it is on the widget. `~/.config/t3-g2-widget/looks.json` remembers who wears what, so that nobody changes when another thread comes or goes. Without that file everybody draws the same again, but whoever finds the hat or the item taken gets another, so some looks can change once. No two on a screen look the same, as long as there are at least four hats (`away` shows only the hat). The sleeping ones change once a day.
 
 The times are as old as "As of". When the phone cannot reach the Mac (Tailscale off, Mac asleep), the Even app keeps the last content, so an old "As of" is the only sign.
 
@@ -63,10 +63,12 @@ Do this before giving the phone a new app version: the new answer still serves t
 ```sh
 npm run build:widget-server          # in the repository
 cp ~/.local/share/t3-g2-widget/serve.mjs ~/.local/share/t3-g2-widget/serve.previous.mjs
-cp build/widget-server/serve.js ~/.local/share/t3-g2-widget/serve.mjs     # and desks.json, if it changed
+cp build/widget-server/serve.js ~/.local/share/t3-g2-widget/serve.mjs
 ```
 
-launchd starts the new file with the next request. To go back, first put the phone back on the app version that fits the older answer, then copy `serve.previous.mjs` over `serve.mjs`.
+For new pictures keep the old `desks.json` too, copy the new one beside it under another name and `mv` it into place, so no request reads half of it.
+
+launchd starts the new file with the next request. To go back, first put the phone back on the app version that fits the older answer, then copy `serve.previous.mjs` over `serve.mjs`, and the `desks.json` from that time with it.
 
 ## Undo
 
