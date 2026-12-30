@@ -19,11 +19,22 @@ setTimeout(() => process.exit(1), EVEN_APP_TIMEOUT_MS).unref()
 const file = (name: string) => join(homedir(), '.config/t3-g2-widget', name)
 const read = (name: string) => readFileSync(file(name), 'utf8').trim()
 
+/** The owner's own pictures. They lie beside this file and never in the repository, so they can be missing. */
+function readArt(): unknown {
+  try {
+    return JSON.parse(readFileSync(new URL('desks.json', import.meta.url), 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
 const server = createServer(async (request, response) => {
   const { status, body } = await answer(
     { method: request.method, url: request.url, version: request.headers['x-evenhub-plugin-version'] },
     read('secret'),
     () => fetchShell({ fetch } as Net, { origin: T3_ORIGIN, accessToken: read('t3-token') } as Session),
+    undefined,
+    readArt(),
   )
   response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close' })
   response.end(body && JSON.stringify(body), () => {

@@ -1,6 +1,7 @@
 # The dashboard widget
 
-Shows how many T3 agents work, how many need you, which one has waited longest, and up to six threads in the expanded view.
+Shows a row of desks, three on the card and four in the expanded view: how many T3 agents work, how many need you, and which one has waited longest.
+Whoever waits gets the first desks, longest first. After 30 minutes they lose patience. Threads without a desk are counted ("3 more not shown").
 It only reads. It is not in the public package, because its address names your own machine and holds a secret.
 
 ## How it works
@@ -9,6 +10,18 @@ It only reads. It is not in the public package, because its address names your o
 2. Tailscale Serve passes that to `127.0.0.1:8791` on the Mac. Only the tailnet can reach it.
 3. launchd holds that port and starts `serve.mjs` for each request. It answers and exits, so nothing stays running.
 4. `serve.mjs` reads T3's thread list with its own read-only login and returns counts, titles, states and times. Never messages.
+
+The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `WORDS` in `src/widget/desks.ts`, or `desks.json`. One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
+
+## The pictures
+
+The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of four desks, each with six base64 PNGs of 100×100 px in greys on black:
+
+```json
+[{ "work": "iVBORw0KGgo…", "ask": "…", "rage": "…", "sleep": "…", "away": "…", "free": "…" }, { }, { }, { }]
+```
+
+`ask` waits for you, `rage` has waited 30 minutes, `sleep` is for nothing running, `away` for T3 not reachable, `free` for an unused desk. A missing or broken file or picture leaves that desk blank; the text always shows.
 
 The times are as old as "As of". When the phone cannot reach the Mac (Tailscale off, Mac asleep), the Even app keeps the last content, so an old "As of" is the only sign.
 
@@ -32,6 +45,17 @@ The plist keeps the full path of `node`: run the `sed` and `launchctl` lines aga
 ## Build
 
 Write the address, secret included, into the git-ignored `.widget-url.local`, then `npm run pack:widget` makes `t3-g2-widget.ehpk`. Never attach that file to a public release.
+
+## Update the Mac
+
+Do this before giving the phone a new app version: the new answer still serves the old one, not the other way round.
+
+```sh
+cd ~/.local/share/t3-g2-widget && cp serve.mjs serve.previous.mjs
+cp <repository>/build/widget-server/serve.js serve.mjs     # and desks.json, if it changed
+```
+
+launchd starts the new file with the next request. To go back, copy `serve.previous.mjs` over `serve.mjs`.
 
 ## Undo
 

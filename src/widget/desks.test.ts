@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { textWidth } from '../glasses/font'
+import { CARD_DESKS, EXPANDED_DESKS, NAME_PX } from './desks'
+import { problemView, statusView, type WidgetThread } from './status'
+
+const now = new Date(2026, 11, 29, 20, 51)
+const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
+const running = (title: string, minutes: number, over: Partial<WidgetThread> = {}): WidgetThread => ({
+  id: title, projectId: 'p', title, status: 'running', activityRunStatus: 'running', activityRunStartedAt: ago(minutes), createdAt: ago(500), updatedAt: ago(5),
+  archivedAt: null, deletedAt: null, pendingRuntimeRequest: null, lineage: {}, ...over,
+})
+const asks = (title: string, minutes: number, kind = 'command') => running(title, minutes + 1, { pendingRuntimeRequest: { kind, createdAt: ago(minutes) } })
+
+const PNG = 'iVBORw0KGgo'
+const art = [1, 2, 3, 4].map(desk => Object.fromEntries(['work', 'ask', 'rage', 'sleep', 'away', 'free'].map(pose => [pose, `${PNG}${desk}${pose}`])))
+const showWith = (pictures: unknown, threads: WidgetThread[]) => statusView({ threads, projects: [] }, now, '0.4.0', pictures)
+const show = (threads: WidgetThread[]) => showWith(art, threads)
+const poses = (view: ReturnType<typeof show>) => [view.desk1, view.desk2, view.desk3, view.desk4].map(png => png.replace(PNG, ''))
+
+describe('the desks', () => {
+  it('puts whoever waits longest at the first desk, then the others waiting, then the working ones', () => {
+    const view = show([running('Build', 45), asks('New question', 3, 'user_input'), asks('Old approval', 12)])
+    expect(poses(view)).toEqual(['1ask', '2ask', '3work', '4free'])
+    expect([view.name1, view.name2, view.name3, view.name4]).toEqual(['Old approval\n★ 12 min', 'New question\n★ 3 min', 'Build\n45 min', ''])
+    expect(view.head).toBe('Old approval\nneeds approval, 12 min')
+    expect(view.top).toBe('2 need you, 1 working')
+    expect(view.below).toBe('2 need you, 1 working')
+  })
+  it('loses patience at 30 minutes, for whoever waits and never for the working ones', () => {
+    expect(poses(show([asks('a', 29.99)]))[0]).toBe('1ask')
+    expect(poses(show([asks('a', 30), asks('b', 5), running('c', 300)]))).toEqual(['1rage', '2ask', '3work', '4free'])
+  })
+  it('counts the threads without a desk, apart for the card and the expanded view', () => {
+    const working = (n: number) => Array.from({ length: n }, (_, i) => running(`T${i}`, 90 - i))
+    const hidden = (n: number) => { const view = show(working(n)); return [view.below, view.more] }
+    expect(hidden(CARD_DESKS)).toEqual(['3 working', ''])
+    expect(hidden(EXPANDED_DESKS)).toEqual(['4 working\n1 more not shown', ''])
+    expect(hidden(7)).toEqual(['7 working\n4 more not shown', '3 more not shown'])
+  })
+  it('still says how many wait when they do not all have a desk', () => {
+    const view = show(Array.from({ length: 6 }, (_, i) => asks(`T${i}`, 10 + i)))
+    expect(view.top).toBe('6 need you')
+    expect(view.below).toBe('6 need you\n3 more not shown')
+    expect(poses(view)).toEqual(['1ask', '2ask', '3ask', '4ask'])
+  })
+  it('has something to say when nobody waits, and when nothing runs', () => {
+    const calm = show([running('Build', 1)])
+    expect([calm.head, calm.below, calm.top]).toEqual(['Nothing needs you', '1 working', 'Nothing needs you, 1 working'])
+    const idle = show([])
+    expect([idle.head, idle.below, idle.top]).toEqual(['Nothing running', '', 'Nothing running'])
+    expect(poses(idle)).toEqual(['1sleep', '2sleep', '3sleep', '4sleep'])
+  })
+  it('empties the desks when T3 cannot be read', () => {
+    const view = problemView('T3 not reachable', 'The Mac answers,\nT3 Code does not', now, '0.4.0', art)
+    expect(poses(view)).toEqual(['1away', '2away', '3away', '4away'])
+    expect(view.top).toBe('T3 not reachable. The Mac answers, T3 Code does not')
+    expect(view.name1 + view.more).toBe('')
+  })
+  it('keeps a long title to two lines, so its time never falls out of the box', () => {
+    for (const title of ['Update the documentation of everything we have', 'Donaudampfschifffahrtsgesellschaftskapitän', ' a\n\nb ', '']) {
+      const lines = show([running(title, 5)]).name1.split('\n')
+      expect(lines.length).toBeLessThanOrEqual(3)
+      expect(lines.at(-1)).toBe('5 min')
+      for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(NAME_PX)
+    }
+  })
+})
+
+describe('without usable pictures', () => {
+  const threads = [asks('Old approval', 12), running('Build', 45)]
+  const { desk1, desk2, desk3, desk4, ...texts } = show(threads)
+  it.each([
+    ['no file', undefined], ['null', null], ['an object', {}], ['text', 'desks'], ['too few desks', []], ['empty desks', [null, 3, {}, []]],
+    ['a pose that is not a PNG', [{ ask: 'PHN2Zz4=' }, { work: 7 }]], ['a picture so large the app would drop the answer', [{ ask: PNG + 'A'.repeat(300_000) }]],
+  ])('%s: the text is the same and the pictures are empty', (_, pictures) => {
+    expect(showWith(pictures, threads)).toEqual({ ...texts, desk1: '', desk2: '', desk3: '', desk4: '' })
+  })
+  it('one broken picture does not take the others with it', () => {
+    expect(poses(showWith([{ ask: 'x' }, art[1], art[2], art[3]], threads))).toEqual(['', '2work', '3free', '4free'])
+  })
+})

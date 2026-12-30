@@ -1,6 +1,7 @@
 import { clipWidth, fitWidth } from '../glasses/font'
 import { MARK } from '../glasses/screens'
 import { isSnoozed } from '../t3/pinned'
+import { desksProblem, desksView } from './desks'
 import type { ShellSnapshot, ThreadShell } from '../t3/types'
 
 export const ROWS = 6
@@ -24,7 +25,10 @@ export interface WidgetThread extends ThreadShell {
   latestRunBackgroundWake?: boolean
 }
 
-interface Row { title: string; state: string; since: number }
+export interface Row { title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number }
+
+/** Who waits for the person and who works, longest first. */
+export interface Agents { asking: Row[]; busy: Row[] }
 
 const isSubagent = (t: WidgetThread) => t.lineage.relationshipToParent === 'subagent'
 
@@ -66,7 +70,8 @@ export function duration(ms: number): string {
 
 const clock = (now: Date) => now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
-function view(now: Date, version: string, texts: Partial<Record<'counts' | 'longest' | 'summary' | 'titles' | 'states', string>>) {
+/** The list view, which app version 0.3.0 shows. Remove it once no phone has that version. */
+function listView(now: Date, version: string, texts: Partial<Record<'counts' | 'longest' | 'summary' | 'titles' | 'states', string>>) {
   return {
     counts: '', longest: '', summary: '', titles: '', states: '', ...texts,
     readAt: `As of ${clock(now)}`,
@@ -75,20 +80,29 @@ function view(now: Date, version: string, texts: Partial<Record<'counts' | 'long
   }
 }
 
-export type WidgetView = ReturnType<typeof view>
+/** Each app version picks its own fields from one answer: the list for 0.3.0, the desks since 0.4.0. */
+export type WidgetView = ReturnType<typeof listView> & ReturnType<typeof desksView>
 
-export function problemView(problem: string, advice: string, now: Date, version = ''): WidgetView {
-  return view(now, version, { counts: problem, longest: advice, summary: problem, titles: advice })
+export function problemView(problem: string, advice: string, now: Date, version = '', art?: unknown): WidgetView {
+  return { ...listView(now, version, { counts: problem, longest: advice, summary: problem, titles: advice }), ...desksProblem(problem, advice, art) }
 }
 
-export function statusView(snapshot: ShellSnapshot, now: Date, version = ''): WidgetView {
+export function statusView(snapshot: ShellSnapshot, now: Date, version = '', art?: unknown): WidgetView {
+  const agents = agentsIn(snapshot, now)
+  return { ...listOf(agents, now, version), ...desksView(agents, now, art) }
+}
+
+function agentsIn(snapshot: ShellSnapshot, now: Date): Agents {
   const threads = (snapshot.threads as WidgetThread[]).filter(t => !t.archivedAt && !t.deletedAt && !isSnoozed(t, now.getTime()))
   const longestFirst = (a: Row, b: Row) => a.since - b.since
   const asking = threads.flatMap(t => needsYou(t) ?? []).sort(longestFirst)
   const busy = threads.flatMap(t => (needsYou(t) ? [] : working(t) ?? [])).sort(longestFirst)
+  return { asking, busy }
+}
 
+function listOf({ asking, busy }: Agents, now: Date, version: string) {
   if (!asking.length && !busy.length) {
-    return view(now, version, { counts: 'Nothing running', longest: 'Nothing needs you', summary: 'Nothing running', titles: 'Nothing needs you' })
+    return listView(now, version, { counts: 'Nothing running', longest: 'Nothing needs you', summary: 'Nothing running', titles: 'Nothing needs you' })
   }
 
   const askingCount = asking.length ? `${MARK.ask} ${asking.length} ${asking.length === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'
@@ -99,7 +113,7 @@ export function statusView(snapshot: ShellSnapshot, now: Date, version = ''): Wi
   const hidden = rows.length - shown.length
   const mark = (row: Row) => (asking.includes(row) ? MARK.ask : MARK.run)
 
-  return view(now, version, {
+  return listView(now, version, {
     counts: `${askingCount}\n${busyCount}`,
     longest: asking[0] ? `Waiting longest\n${fitWidth(asking[0].title, CARD_TEXT_PX)}\n${howLong(asking[0])}` : '',
     summary: `${askingCount}    ${busyCount}`,

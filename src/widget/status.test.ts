@@ -84,6 +84,7 @@ describe('widget/ files', () => {
   type Box = { containerName: string; xPosition: number; yPosition: number; width: number; height: number }
   const long = 'Wide MMMMMMMMMMMM title that goes on and on, ¿también en español?'
   const views: Record<string, string>[] = [
+    show(...Array.from({ length: 12 }, (_, i) => asks(long + i, 47 * 60, 'command'))),
     show(asks(long, 47 * 60, 'command'), ...Array.from({ length: 12 }, (_, i) => running(long + i, 47 * 60))),
     show(thread('x')),
     problemView('T3 login expired', 'The Mac needs a\nnew widget login', now, '10.10.10'),
@@ -92,9 +93,15 @@ describe('widget/ files', () => {
     file('fixture.json').response,
   ]
   it.each([['card', 352], ['expanded', 576]] as const)('%s: every line fits its box, and no box leaves the view or overlaps', (name, viewWidth) => {
-    const boxes: Box[] = layout[name].textObject
+    const boxes: Box[] = [...layout[name].textObject, ...layout[name].imageObject]
+    const isText = (box: Box) => layout[name].textObject.includes(box)
+    expect(layout[name].containerTotalNum).toBe(boxes.length)
+    expect(layout[name].textObject.length).toBeLessThanOrEqual(8)
+    expect(layout[name].imageObject.length).toBeLessThanOrEqual(4)
     for (const [i, a] of boxes.entries()) {
-      for (const view of views) {
+      if (!isText(a)) expect(Math.max(a.width, a.height)).toBeLessThanOrEqual(100)
+      else for (const view of views) {
+        expect(Buffer.byteLength(view[a.containerName])).toBeLessThanOrEqual(512)
         const lines = view[a.containerName].split('\n')
         expect(lines.length * 28, a.containerName).toBeLessThanOrEqual(a.height)
         for (const line of lines) expect(textWidth(line), `${a.containerName}: ${line}`).toBeLessThanOrEqual(a.width)
@@ -106,10 +113,26 @@ describe('widget/ files', () => {
       }
     }
   })
-  it('binds every field the server sends and every box in the layout', () => {
-    const fields = Object.keys(show()).sort()
+  it('binds every box in the layout to a field the server sends', () => {
+    const fields = Object.keys(manifest.bindings).sort()
+    expect(Object.keys(show())).toEqual(expect.arrayContaining(fields))
+    for (const [box, { from }] of Object.entries<{ from: string }>(manifest.bindings)) expect(from).toBe(`data.${box}`)
+    for (const [field, path] of Object.entries(manifest.data.responseMap)) expect(path).toBe(`$.${field}`)
     for (const part of [manifest.bindings, manifest.data.responseMap, manifest.defaultData.response, file('fixture.json').response]) expect(Object.keys(part).sort()).toEqual(fields)
-    for (const view of Object.values(layout) as { textObject: Box[] }[]) for (const box of view.textObject) expect(fields).toContain(box.containerName)
+    for (const view of Object.values(layout) as { textObject: Box[]; imageObject: Box[] }[]) for (const box of [...view.textObject, ...view.imageObject]) expect(fields).toContain(box.containerName)
+  })
+  it('still answers version 0.3.0, which knows only these fields', () => {
+    for (const view of [show(asks('x', 40)), problemView('T3 not reachable', 'The Mac answers', now)]) {
+      for (const field of ['counts', 'longest', 'summary', 'titles', 'readAt', 'readAtLong'] as const) expect(view[field], field).not.toBe('')
+      expect(view).toHaveProperty('states')
+      expect(view).toHaveProperty('version')
+    }
+  })
+  it('packs no picture but one empty desk', () => {
+    const packed = [manifest.defaultData.response, file('fixture.json').response].flatMap(r => [r.desk1, r.desk2, r.desk3, r.desk4])
+    expect(new Set(packed).size).toBe(1)
+    expect(packed[0]).toMatch(/^iVBORw0KGgo/)
+    expect(packed[0].length).toBeLessThan(300)
   })
   it('keeps the private address out of git', () => {
     expect(manifest.data.endpoint).toBe('WIDGET_URL')

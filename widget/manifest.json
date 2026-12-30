@@ -12,53 +12,83 @@
       "url": "WIDGET_URL"
     },
     "responseMap": {
-      "counts": "$.counts",
-      "longest": "$.longest",
-      "summary": "$.summary",
-      "titles": "$.titles",
-      "states": "$.states",
+      "head": "$.head",
+      "below": "$.below",
+      "top": "$.top",
+      "name1": "$.name1",
+      "name2": "$.name2",
+      "name3": "$.name3",
+      "name4": "$.name4",
+      "more": "$.more",
       "readAt": "$.readAt",
-      "readAtLong": "$.readAtLong",
-      "version": "$.version"
+      "version": "$.version",
+      "desk1": "$.desk1",
+      "desk2": "$.desk2",
+      "desk3": "$.desk3",
+      "desk4": "$.desk4"
     }
   },
   "defaultData": {
     "config": {},
     "response": {
-      "counts": "No T3 data yet",
-      "longest": "Is Tailscale on?",
-      "summary": "No T3 data yet",
-      "titles": "Is Tailscale on?",
-      "states": "",
+      "head": "No T3 data yet",
+      "below": "Is Tailscale on?",
+      "top": "No T3 data yet. Is Tailscale on?",
+      "name1": "",
+      "name2": "",
+      "name3": "",
+      "name4": "",
+      "more": "",
       "readAt": "",
-      "readAtLong": "",
-      "version": ""
+      "version": "",
+      "desk1": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+      "desk2": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+      "desk3": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+      "desk4": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg=="
     }
   },
   "bindings": {
-    "counts": {
-      "from": "data.counts"
+    "head": {
+      "from": "data.head"
     },
-    "longest": {
-      "from": "data.longest"
+    "below": {
+      "from": "data.below"
     },
-    "summary": {
-      "from": "data.summary"
+    "top": {
+      "from": "data.top"
     },
-    "titles": {
-      "from": "data.titles"
+    "name1": {
+      "from": "data.name1"
     },
-    "states": {
-      "from": "data.states"
+    "name2": {
+      "from": "data.name2"
+    },
+    "name3": {
+      "from": "data.name3"
+    },
+    "name4": {
+      "from": "data.name4"
+    },
+    "more": {
+      "from": "data.more"
     },
     "readAt": {
       "from": "data.readAt"
     },
-    "readAtLong": {
-      "from": "data.readAtLong"
-    },
     "version": {
       "from": "data.version"
+    },
+    "desk1": {
+      "from": "data.desk1"
+    },
+    "desk2": {
+      "from": "data.desk2"
+    },
+    "desk3": {
+      "from": "data.desk3"
+    },
+    "desk4": {
+      "from": "data.desk4"
     }
   }
 }

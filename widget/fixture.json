@@ -1,13 +1,19 @@
 {
   "config": {},
   "response": {
-    "counts": "★ 2 need you\n▶ 3 working",
-    "longest": "Waiting longest\nAdd a search page\nApproval 25 min",
-    "summary": "★ 2 need you    ▶ 3 working",
-    "titles": "★ Add a search page\n★ Fix the login screen on small phones\n▶ Update the documentation\n▶ Review a pull request\n▶ Write release notes",
-    "states": "Approval 25 min\nQuestion 4 min\nWorking 1 h\nWorking 18 min\nWorking < 1 min",
+    "head": "Add a search page\nneeds approval, 12 min",
+    "below": "2 working",
+    "top": "1 needs you, 2 working",
+    "name1": "Add a\nsearch page\n★ 12 min",
+    "name2": "Update the\ndocument…\n1 h",
+    "name3": "Write release\nnotes\n18 min",
+    "name4": "",
+    "more": "",
     "readAt": "As of 20:51",
-    "readAtLong": "As of 20:51, new every minute",
-    "version": "v0.3.0"
+    "version": "v0.4.0",
+    "desk1": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+    "desk2": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+    "desk3": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg==",
+    "desk4": "iVBORw0KGgoAAAANSUhEUgAAAGQAAABkCAAAAABVicqIAAAAQElEQVR42u3RoQ0AIBAEwYNSvv+aqAWBQJMQBJkx737FJQAAAAAAAAAA/2v1INIjcrLJOpVkXH69f9pERETksglt3AJB5tHg/AAAAABJRU5ErkJggg=="
   }
 }
