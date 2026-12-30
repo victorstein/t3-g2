@@ -100,7 +100,7 @@ Glasses microphone: voice messages, only while you hold the touchpad or during h
 ## Data collection / AI disclosure
 
 ```
-AI technology used. Recording starts when you hold the touchpad or choose hands-free recording; if a send countdown is enabled, you can cancel before the recording is uploaded. Sent messages and recordings go only to your paired T3 Code server; the app's developer receives nothing and the app has no analytics. Any further processing depends on your server and its configured AI provider.
+AI technology used. Recording starts when you hold the touchpad or choose hands-free recording; when you stop, the recording goes to your paired T3 Code server, which turns it into text; if a send countdown is enabled, you can read the words and cancel before the message is sent. Sent messages and recordings go only to your paired T3 Code server; the app's developer receives nothing and the app has no analytics. Any further processing depends on your server and its configured AI provider.
 ```
 
 ---

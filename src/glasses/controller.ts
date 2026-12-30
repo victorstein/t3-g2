@@ -311,6 +311,10 @@ export class GlassesController {
   /** The words of the last recording, shown while it can still be cancelled. */
   private heard: string | null = null
   private recordings = 0
+  /** Counts app exits: a send that was between two steps when one came must stop. */
+  private exits = 0
+  /** The question being answered by the recording, if any. */
+  private recordingAnswer: GlassesController['answer'] = null
   /** The grace period before a voice message goes out; tap, then hold (or Cancel voice send in the menu) cancels it. */
   private hold: SendHold | null = null
   /** Where the voice message in the grace period or being sent goes; the compose screen shows its settings. */
@@ -1169,10 +1173,9 @@ export class GlassesController {
    * they are mid-recording or sending, which a tap on the phone must not throw away.
    */
   private async openFromPhone(machineId: string, threadId: string): Promise<boolean> {
-    if (this.recorder.busy || this.sending) return false
+    if (this.recorder.busy || this.sending || (this.screen === 'answer' && this.hold)) return false
     const thread = this.fleet.machine(machineId)?.thread(threadId)
     if (!thread) return false
-    if (this.answer) this.hold?.cancel()
     this.answer = null
     // Leaving the generate screen drops what it was doing, so the picture cannot take over the screen later.
     this.stopGenerate()
@@ -1244,7 +1247,7 @@ export class GlassesController {
       // Waiting: the tap of tap-then-hold is already spent, so a plain hold cancels.
       const what = this.photo ? `${SNAP_MARK} photo + voice` : '●'
       return this.hold.waiting
-        ? { text: `${what} waiting · swipe: send · hold: cancel`, brightness: BRIGHT }
+        ? { text: this.heard ? clipWidth(`${what} swipe: send · hold: cancel · “${this.heard}”`, FULL_W) : `${what} waiting · swipe: send · hold: cancel`, brightness: BRIGHT }
         : this.hold.preparing ? { text: `${what} hearing… · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
         : { text: this.heard ? clipWidth(`${what} ${this.hold.left} · “${this.heard}”`, FULL_W) : `${what} sending in ${this.hold.left} · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
     }
@@ -2368,7 +2371,9 @@ export class GlassesController {
     const machine = thread && this.machineOf(thread)
     if (!a || !thread || !machine) return
     this.sending = true
+    const exits = this.exits
     await this.renderAnswer()
+    if (exits !== this.exits) { this.sending = false; return }
     try {
       await machine.respond(thread.id, a.request.requestId, response)
       this.sending = false
@@ -2785,6 +2790,7 @@ export class GlassesController {
       this.dropSnapPhoto()
       void this.showNotice('Photo discarded: its machine was removed.', 3500)
     }
+    if (this.screen === 'answer' && this.current && !this.machineOf(this.current)) void this.closeAnswer('Nothing was answered: its machine was removed.')
     const queued = this.queued
     const queuedMachine = !queued ? undefined : queued.kind === 'page' ? queued.page.machineId : queued.machineId
     const queuedGone = !!queuedMachine && !this.fleet.machine(queuedMachine)
@@ -2811,6 +2817,7 @@ export class GlassesController {
     if ((this.screen !== 'thread' && this.screen !== 'compose' && this.screen !== 'answer' && !onPage && !asking && !generating) || this.sending) return
     if (this.recorder.busy && !this.recorder.paused) return
     const resuming = this.recorder.paused
+    if (!resuming) this.recordingAnswer = this.screen === 'answer' ? this.answer : null
     // Open the request socket now so sending on release doesn't wait for a handshake.
     const pageMeta = onPage ? this.threadPage(this.page!) : undefined
     const target = this.screen === 'compose' ? this.fleet.defaultMachine
@@ -2830,11 +2837,14 @@ export class GlassesController {
 
   private async stopAndSend() {
     this.latched = false
+    const exits = this.exits
     const recording = await this.recorder.release()
+    if (exits !== this.exits) return
     // A Snap & Ask photo goes with this recording or not at all.
     const photo = this.photo
     // Released while the mic was still opening: the question is taken once it opens (startRecording).
     if (!recording) { this.photo = null; if (!this.recorder.busy) { this.endAskRecording(); this.endGenerateRecording() } return this.refresh() }
+    if (this.recordingAnswer && this.answer !== this.recordingAnswer) return this.showNotice('That question is closed. Nothing was sent.', 4000)
     // Nothing is uploaded unless it is audible speech.
     const problem = audioProblem(recording.pcm)
     if (problem) { this.photo = null; this.endAskRecording(); this.endGenerateRecording(); return this.showNotice(AUDIO_PROBLEM_TEXT[problem]) }
@@ -2907,7 +2917,9 @@ export class GlassesController {
     }
 
     this.sending = true
+    const exits = this.exits
     await this.refresh()
+    if (exits !== this.exits) return giveUp('Cancelled. Nothing was sent.')
     const voice = { wav, words: await hearing }
     if (voice.words === '') return giveUp(NO_WORDS)
     // Last check before anything is uploaded: the photo goes to the pairing it was taken for, or nowhere.
@@ -3104,6 +3116,7 @@ export class GlassesController {
 
     // The app is closing: nothing pending may go out later, and nothing may stay locked.
     if (any(T.SYSTEM_EXIT_EVENT) || any(T.ABNORMAL_EXIT_EVENT)) {
+      this.exits++
       this.hold?.cancel()
       if (this.snapDest) this.abandonSnap()
       this.dropSnapPhoto()
