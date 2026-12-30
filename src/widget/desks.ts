@@ -10,7 +10,7 @@ const OUT_OF_PATIENCE_MS = 30 * 60_000
 // The Even app drops an answer over 256 KB whole, text included.
 const MAX_PICTURE_CHARS = 20_000
 
-/** Every phrase of this view: change them here and only the Mac needs a new build. */
+/** The phrases of this view, apart from the two problems in answer.ts. Changing them needs a new build on the Mac only. */
 const WORDS = {
   idle: 'Nothing running',
   calm: 'Nothing needs you',
@@ -32,9 +32,11 @@ const pictures = (art: unknown, pose: (desk: number) => Pose) => ({
   desk1: picture(art, 0, pose(0)), desk2: picture(art, 1, pose(1)), desk3: picture(art, 2, pose(2)), desk4: picture(art, 3, pose(3)),
 })
 
+const TITLE_CHARS = 200 // two lines hold about 30, and wrapping gets slow with thousands
+
 function name(row: Row | undefined, asking: boolean, time: string): string {
   if (!row) return ''
-  const lines = wrapWidth(row.title.replace(/\s+/g, ' ').trim(), NAME_PX)
+  const lines = wrapWidth(row.title.slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim(), NAME_PX)
   const title = lines.length > 2 ? [lines[0], fitWidth(lines.slice(1).join(' '), NAME_PX)] : lines
   return [...title, asking ? `${MARK.ask} ${time}` : time].join('\n')
 }

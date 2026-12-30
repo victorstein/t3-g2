@@ -1,6 +1,6 @@
 import type { Net } from '../net'
 import { applyEvent, currentStep, type PendingRequest, fromSnapshot as liveFromSnapshot, type ThreadEvent, type ThreadLive } from './activity'
-import { AuthError, fetchThread } from './http'
+import { AuthError, ServerError, fetchThread } from './http'
 import { fetchMedia, type FetchedMedia } from './assets'
 import type { MediaSource } from '../glasses/media'
 import {
@@ -351,10 +351,15 @@ export class Machine {
         if (error instanceof AuthError) return this.onAuthLost(this.id)
         this.error = error instanceof Error ? error.message : 'Could not load the thread.'
         this.onChange()
-        if (!closed) retry = setTimeout(() => void start(), THREAD_FALLBACK_POLL_MS)
+        const gone = error instanceof ServerError && error.status < 500 // a deleted thread stays deleted
+        if (!closed && !gone) retry = setTimeout(() => void start(), THREAD_FALLBACK_POLL_MS)
         return
       }
       if (closed) return
+      if (retry) {
+        this.error = null
+        this.onChange()
+      }
       handle = openStream<ThreadEvent>({
         net: this.net,
         session: this.session,

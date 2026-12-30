@@ -32,15 +32,18 @@ export interface Agents { asking: Row[]; busy: Row[] }
 
 const isSubagent = (t: WidgetThread) => t.lineage.relationshipToParent === 'subagent'
 
+// An unreadable date counts as just now: NaN would leave the whole list unsorted.
+const timeOf = (date: string) => Date.parse(date) || Number.MAX_SAFE_INTEGER
+
 // The rules below follow T3's own `resolveThreadAwarenessPhaseV2` and `subagentUserWait` (T3 Code beta,
 // December 2026). There a run with status `waiting` is still working: it does not wait for the person.
 function needsYou(t: WidgetThread): Row | null {
   const request = t.pendingRuntimeRequest
   if (request && request.kind !== 'auth_refresh' && (!isSubagent(t) || subagentAsksThePerson(t))) {
-    return { title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: Date.parse(request.createdAt) }
+    return { title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: timeOf(request.createdAt) }
   }
   const handover = t.pendingBackgroundTasks?.find(task => task.needsUserAction)
-  return handover ? { title: t.title, state: 'Your step', since: Date.parse(handover.needsUserActionAt ?? t.updatedAt) } : null
+  return handover ? { title: t.title, state: 'Your step', since: timeOf(handover.needsUserActionAt ?? t.updatedAt) } : null
 }
 
 function subagentAsksThePerson(t: WidgetThread): boolean {
@@ -57,7 +60,7 @@ function working(t: WidgetThread): Row | null {
   if (isSubagent(t)) return null
   const status = t.activityRunStatus ?? t.status
   const active = ['preparing', 'starting', 'running', 'waiting'].includes(status) || (status === 'completed' && holdsCompletion(t))
-  return active ? { title: t.title, state: 'Working', since: Date.parse(t.activityRunStartedAt ?? t.latestRunStartedAt ?? t.updatedAt) } : null
+  return active ? { title: t.title, state: 'Working', since: timeOf(t.activityRunStartedAt ?? t.latestRunStartedAt ?? t.updatedAt) } : null
 }
 
 export function duration(ms: number): string {

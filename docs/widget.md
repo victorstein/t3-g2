@@ -11,11 +11,11 @@ It only reads. It is not in the public package, because its address names your o
 3. launchd holds that port and starts `serve.mjs` for each request. It answers and exits, so nothing stays running.
 4. `serve.mjs` reads T3's thread list with its own read-only login and returns counts, titles, states and times. Never messages.
 
-The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `WORDS` in `src/widget/desks.ts`, or `desks.json`. One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
+The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `desks.json`, or `WORDS` in `src/widget/desks.ts` (the two "T3 …" problems are in `answer.ts`) and then [update the Mac](#update-the-mac). One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
 
 ## The pictures
 
-The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of four desks, each with six base64 PNGs of 100×100 px in greys on black:
+The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of four desks, each with six base64 PNGs of 100×100 px in greys on black, at most 20,000 base64 characters each:
 
 ```json
 [{ "work": "iVBORw0KGgo…", "ask": "…", "rage": "…", "sleep": "…", "away": "…", "free": "…" }, { }, { }, { }]
@@ -51,11 +51,12 @@ Write the address, secret included, into the git-ignored `.widget-url.local`, th
 Do this before giving the phone a new app version: the new answer still serves the old one, not the other way round.
 
 ```sh
-cd ~/.local/share/t3-g2-widget && cp serve.mjs serve.previous.mjs
-cp <repository>/build/widget-server/serve.js serve.mjs     # and desks.json, if it changed
+npm run build:widget-server          # in the repository
+cp ~/.local/share/t3-g2-widget/serve.mjs ~/.local/share/t3-g2-widget/serve.previous.mjs
+cp build/widget-server/serve.js ~/.local/share/t3-g2-widget/serve.mjs     # and desks.json, if it changed
 ```
 
-launchd starts the new file with the next request. To go back, copy `serve.previous.mjs` over `serve.mjs`.
+launchd starts the new file with the next request. To go back, first put the phone back on the app version that fits the older answer, then copy `serve.previous.mjs` over `serve.mjs`.
 
 ## Undo
 

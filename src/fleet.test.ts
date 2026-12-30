@@ -308,7 +308,7 @@ function fakeServer() {
   const valid = new Map<string, { permissions: string[]; expiresAt: string }>()
   const sockets: Array<{ token: string; readyState: number; onopen?: () => void; onclose?: () => void }> = []
   const requests: Array<{ path: string; token: string; init: RequestInit }> = []
-  const held: { shell?: Promise<void>; secureRoute?: Promise<void>; offline?: boolean } = {}
+  const held: { shell?: Promise<void>; secureRoute?: Promise<void>; offline?: boolean; deleted?: boolean } = {}
   let codes = 0
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
   class Socket {
@@ -339,6 +339,7 @@ function fakeServer() {
         const path = new URL(url).pathname
         const token = String((init.headers as Record<string, string> | undefined)?.authorization ?? '').replace('Bearer ', '')
         requests.push({ path, token, init })
+        if (held.deleted && path.endsWith('/bounded')) return reply({}, 404)
         if (held.offline && path.endsWith('/bounded')) throw new Error('no network')
         if (held.secureRoute && url === `${SECURE_ORIGIN}/.well-known/t3/environment`) await held.secureRoute
         if (path === '/.well-known/t3/environment') return reply({ environmentId: 'env-m1', label: 'Box' })
@@ -437,6 +438,19 @@ describe('pairing the same machine again', () => {
     server.held.offline = false
     await vi.advanceTimersByTimeAsync(15_000)
     expect(server.openSockets('code-session-2')).toBe(withoutThread + 1)
+    expect(fleet.machine('env-m1')!.error).toBeNull()
+  })
+
+  it('asks once for a thread that no longer exists', async () => {
+    vi.useFakeTimers()
+    const server = fakeServer()
+    const fleet = new Fleet(server.net, memory(), 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    server.held.deleted = true
+    fleet.machine('env-m1')!.openThread('t1', () => {})
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(server.requests.filter(r => r.path.endsWith('/bounded'))).toHaveLength(1)
   })
 
   it.each([

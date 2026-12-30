@@ -26,6 +26,14 @@ export class AuthError extends Error {
   }
 }
 
+/** The server answered, but not with what was asked. */
+export class ServerError extends Error {
+  constructor(readonly status: number) {
+    super(`T3 server returned ${status}.`)
+    this.name = 'ServerError'
+  }
+}
+
 const headers = (session: Session, extra: Record<string, string> = {}) => ({
   authorization: `Bearer ${session.accessToken}`,
   ...PROTOCOL,
@@ -34,7 +42,7 @@ const headers = (session: Session, extra: Record<string, string> = {}) => ({
 
 async function json<T>(response: Response): Promise<T> {
   if (response.status === 401 || response.status === 403) throw new AuthError()
-  if (!response.ok) throw new Error(`T3 server returned ${response.status}.`)
+  if (!response.ok) throw new ServerError(response.status)
   return (await response.json()) as T
 }
 

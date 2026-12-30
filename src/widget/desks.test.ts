@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { textWidth } from '../glasses/font'
 import { CARD_DESKS, EXPANDED_DESKS, NAME_PX } from './desks'
+import { answer } from './answer'
 import { problemView, statusView, type WidgetThread } from './status'
 
 const now = new Date(2026, 11, 29, 20, 51)
@@ -56,6 +57,15 @@ describe('the desks', () => {
     expect(view.top).toBe('T3 not reachable. The Mac answers, T3 Code does not')
     expect(view.name1 + view.more).toBe('')
   })
+  it('puts a thread with an unreadable date last, and leaves the others in order', () => {
+    const view = show([asks('five', 5), running('x', 1, { title: 'odd', pendingRuntimeRequest: { kind: 'command', createdAt: 'soon' } }), asks('ninety', 90)])
+    expect([view.name1, view.name2, view.name3]).toEqual(['ninety\n★ 1 h', 'five\n★ 5 min', 'odd\n★ < 1 min'])
+  })
+  it('is quick with an absurdly long title', () => {
+    const started = performance.now()
+    show([running('x'.repeat(100_000), 5)])
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
   it('keeps a long title to two lines, so its time never falls out of the box', () => {
     for (const title of ['Update the documentation of everything we have', 'Donaudampfschifffahrtsgesellschaftskapitän', ' a\n\nb ', '']) {
       const lines = show([running(title, 5)]).name1.split('\n')
@@ -64,6 +74,13 @@ describe('the desks', () => {
       for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(NAME_PX)
     }
   })
+})
+
+it('sends the pictures with the answer, also when T3 is away', async () => {
+  const secret = 's'.repeat(43)
+  const ask = async (read: () => Promise<never>) => (await answer({ method: 'GET', url: `/${secret}` }, secret, read, () => now, art)).body?.desk1
+  expect(await ask(async () => ({ threads: [], projects: [] }) as never)).toBe(`${PNG}1sleep`)
+  expect(await ask(() => Promise.reject(new Error('away')))).toBe(`${PNG}1away`)
 })
 
 describe('without usable pictures', () => {
