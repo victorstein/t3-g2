@@ -2,6 +2,7 @@ import { clipWidth, fitWidth } from '../glasses/font'
 import { MARK } from '../glasses/screens'
 import { isSnoozed } from '../t3/pinned'
 import { desksProblem, desksView } from './desks'
+import type { Wardrobe } from './looks'
 import type { ShellSnapshot, ThreadShell } from '../t3/types'
 
 export const ROWS = 6
@@ -33,7 +34,7 @@ export interface WidgetThread extends ThreadShell {
   askedAt?: string
 }
 
-export interface Row { title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number }
+export interface Row { id: string; title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number }
 
 /** Who waits for the person and who works, longest first. */
 export interface Agents { asking: Row[]; busy: Row[] }
@@ -48,11 +49,11 @@ const timeOf = (date: string) => Date.parse(date) || Number.MAX_SAFE_INTEGER
 function needsYou(t: WidgetThread): Row | null {
   const request = t.pendingRuntimeRequest
   if (request && request.kind !== 'auth_refresh' && (!isSubagent(t) || subagentAsksThePerson(t))) {
-    return { title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: timeOf(request.createdAt) }
+    return { id: t.id, title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: timeOf(request.createdAt) }
   }
   const handover = t.pendingBackgroundTasks?.find(task => task.needsUserAction)
-  if (handover) return { title: t.title, state: 'Your step', since: timeOf(handover.needsUserActionAt ?? t.updatedAt) }
-  return t.askedAt ? { title: t.title, state: 'Question', since: timeOf(t.askedAt) } : null
+  if (handover) return { id: t.id, title: t.title, state: 'Your step', since: timeOf(handover.needsUserActionAt ?? t.updatedAt) }
+  return t.askedAt ? { id: t.id, title: t.title, state: 'Question', since: timeOf(t.askedAt) } : null
 }
 
 function subagentAsksThePerson(t: WidgetThread): boolean {
@@ -69,7 +70,7 @@ function working(t: WidgetThread): Row | null {
   if (isSubagent(t)) return null
   const status = t.activityRunStatus ?? t.status
   const active = ['preparing', 'starting', 'running', 'waiting'].includes(status) || (status === 'completed' && holdsCompletion(t))
-  return active ? { title: t.title, state: 'Working', since: timeOf(t.activityRunStartedAt ?? t.latestRunStartedAt ?? t.updatedAt) } : null
+  return active ? { id: t.id, title: t.title, state: 'Working', since: timeOf(t.activityRunStartedAt ?? t.latestRunStartedAt ?? t.updatedAt) } : null
 }
 
 export function duration(ms: number): string {
@@ -95,13 +96,13 @@ function listView(now: Date, version: string, texts: Partial<Record<'counts' | '
 /** Each app version picks its own fields from one answer: the list for 0.3.0, the desks since 0.4.0. */
 export type WidgetView = ReturnType<typeof listView> & ReturnType<typeof desksView>
 
-export function problemView(problem: string, advice: string, now: Date, version = '', art?: unknown): WidgetView {
-  return { ...listView(now, version, { counts: problem, longest: advice, summary: problem, titles: advice }), ...desksProblem(problem, advice, art) }
+export function problemView(problem: string, advice: string, now: Date, version = '', wardrobe: Wardrobe = {}): WidgetView {
+  return { ...listView(now, version, { counts: problem, longest: advice, summary: problem, titles: advice }), ...desksProblem(problem, advice, now, wardrobe) }
 }
 
-export function statusView(snapshot: ShellSnapshot, now: Date, version = '', art?: unknown): WidgetView {
+export function statusView(snapshot: ShellSnapshot, now: Date, version = '', wardrobe: Wardrobe = {}): WidgetView {
   const agents = agentsIn(snapshot, now)
-  return { ...listOf(agents, now, version), ...desksView(agents, now, art) }
+  return { ...listOf(agents, now, version), ...desksView(agents, now, wardrobe) }
 }
 
 function agentsIn(snapshot: ShellSnapshot, now: Date): Agents {

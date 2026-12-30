@@ -23,13 +23,15 @@ An earlier question stays open when a later turn only reports, or fails. It miss
 
 ## The pictures
 
-The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of four desks, each with six base64 PNGs of 100×100 px in greys on black, at most 20,000 base64 characters each:
+The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of looks, one for every pair of a hat and a desk item. Each look has six base64 PNGs of 100×100 px in greys on black, at most 20,000 base64 characters each:
 
 ```json
-[{ "work": "iVBORw0KGgo…", "ask": "…", "rage": "…", "sleep": "…", "away": "…", "free": "…" }, { }, { }, { }]
+[{ "hat": "cap", "item": "mug", "work": "iVBORw0KGgo…", "ask": "…", "rage": "…", "sleep": "…", "away": "…", "free": "…" }, …]
 ```
 
 `ask` waits for you, `rage` has waited 30 minutes, `sleep` is for nothing running, `away` for T3 not reachable, `free` for an unused desk. A missing or broken file or picture leaves that desk blank; the text always shows.
+
+A thread gets a hat and an item at random when it appears, drawn from its id, and keeps them while it is on the widget. `~/.config/t3-g2-widget/looks.json` remembers who wears what, so that nobody changes when another thread comes or goes. Without that file the draws are the same again, except where two threads drew the same look. No two on a screen look the same, as long as there are at least four hats (`away` shows only the hat). The sleeping ones change once a day.
 
 The times are as old as "As of". When the phone cannot reach the Mac (Tailscale off, Mac asleep), the Even app keeps the last content, so an old "As of" is the only sign.
 
