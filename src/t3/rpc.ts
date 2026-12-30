@@ -121,7 +121,7 @@ class RpcConnection {
     }
   }
 
-  private scheduleIdle() {
+  scheduleIdle() {
     clearTimeout(this.idle)
     this.idle = setTimeout(() => {
       if (this.pending.size) return this.scheduleIdle()
@@ -147,8 +147,10 @@ class RpcConnection {
 
 const connections = new Map<string, RpcConnection>()
 
+const keyOf = (session: Session) => `${session.origin}|${session.accessToken}`
+
 function connection(net: Net, session: Session): RpcConnection {
-  const key = `${session.origin}|${session.accessToken}`
+  const key = keyOf(session)
   let existing = connections.get(key)
   if (!existing) {
     existing = new RpcConnection(net, session)
@@ -159,6 +161,9 @@ function connection(net: Net, session: Session): RpcConnection {
 
 /** Opens (or keeps) the request socket ahead of time so the next call does not pay the handshake. */
 export const warmRpc = (net: Net, session: Session) => connection(net, session).warm()
+
+/** For a login that was replaced: a send under way still finishes, then its socket closes. */
+export const closeRpcWhenIdle = (session: Session) => connections.get(keyOf(session))?.scheduleIdle()
 
 export function rpc<T>(net: Net, session: Session, tag: string, payload: unknown): Promise<T> {
   return connection(net, session).call<T>(tag, payload)

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CANDIDATE_ORIGINS } from './config'
 import { Fleet } from './fleet'
 import { shellCacheKey, serializeShell } from './t3/shellCache'
 import { fromSnapshot } from './t3/shellStore'
@@ -291,5 +292,251 @@ describe('Follow T3 — theme gating', () => {
     // Switch to Follow T3; should not throw.
     await expect(fleet.updateSettings({ theme: 'follow-t3' })).resolves.toBeUndefined()
     expect(fleet.state.settings.theme).toBe('follow-t3')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// E) Pairing: again while a thread is open, and with a token made on the server
+// ---------------------------------------------------------------------------
+
+const ISSUED = `${'a'.repeat(40)}.${'b'.repeat(43)}`
+
+const SECURE_ORIGIN = 'https://box.tail.ts.net'
+
+/** A T3 server that knows which logins are valid, and closes the sockets of one that is revoked. */
+function fakeServer() {
+  const valid = new Map<string, { permissions: string[]; expiresAt: string }>()
+  const sockets: Array<{ token: string; readyState: number; onopen?: () => void; onclose?: () => void }> = []
+  const requests: Array<{ path: string; token: string; init: RequestInit }> = []
+  const held: { shell?: Promise<void>; secureRoute?: Promise<void>; offline?: boolean } = {}
+  let codes = 0
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+  class Socket {
+    static OPEN = 1
+    readyState = 0
+    onopen?: () => void
+    onclose?: () => void
+    token: string
+    constructor(url: string) {
+      this.token = new URL(url).searchParams.get('wsTicket')!
+      sockets.push(this)
+      queueMicrotask(() => { this.readyState = 1; this.onopen?.() })
+    }
+    send() {}
+    close() { if (this.readyState !== 3) { this.readyState = 3; this.onclose?.() } }
+  }
+  return {
+    valid, requests, held,
+    openSockets: (token: string) => sockets.filter(s => s.token === token && s.readyState === 1).length,
+    revoke(token: string) {
+      valid.delete(token)
+      for (const s of sockets) if (s.token === token && s.readyState === 1) { s.readyState = 3; s.onclose?.() }
+    },
+    net: {
+      inEven: false,
+      WebSocket: Socket,
+      fetch: async (url: string, init: RequestInit = {}) => {
+        const path = new URL(url).pathname
+        const token = String((init.headers as Record<string, string> | undefined)?.authorization ?? '').replace('Bearer ', '')
+        requests.push({ path, token, init })
+        if (held.offline && path.endsWith('/bounded')) throw new Error('no network')
+        if (held.secureRoute && url === `${SECURE_ORIGIN}/.well-known/t3/environment`) await held.secureRoute
+        if (path === '/.well-known/t3/environment') return reply({ environmentId: 'env-m1', label: 'Box' })
+        if (path === '/oauth/token') {
+          const issued = `code-session-${++codes}`
+          valid.set(issued, { permissions: ['orchestration:read'], expiresAt: '' })
+          return reply({ access_token: issued, expires_in: 2_592_000, scope: 'orchestration:read' })
+        }
+        const login = valid.get(token)
+        if (path === '/api/auth/session') {
+          // As T3 answers: 200 either way, and `scopes` leaves out the finer permissions.
+          return reply(login ? { authenticated: true, scopes: login.permissions.filter(p => p.startsWith('orchestration')), ...login } : { authenticated: false })
+        }
+        if (path === '/api/orchestration/shell' && held.shell && !login) await held.shell
+        if (!login) return reply({}, 401)
+        if (path === '/api/auth/websocket-ticket') return reply({ ticket: token })
+        if (path === '/api/orchestration/shell') return reply(oneThreadSnapshot())
+        if (path.endsWith('/bounded')) return reply({ projection: { messages: [] } })
+        return reply({}, 404)
+      },
+    } as unknown as Net,
+  }
+}
+
+describe('pairing the same machine again', () => {
+  afterEach(() => vi.useRealTimers())
+
+  async function pairedTwice() {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', { OPEN: 1 })
+    const server = fakeServer()
+    const store = memory()
+    const fleet = new Fleet(server.net, store, 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    const seen = vi.fn()
+    const open = fleet.machine('env-m1')!.openThread('t1', seen)
+    await vi.advanceTimersByTimeAsync(100)
+    await fleet.pair('box.tail.ts.net', 'SECONDCODE')
+    await vi.advanceTimersByTimeAsync(100)
+    return { server, store, fleet, open }
+  }
+
+  it('keeps the new login when the old one is revoked while a thread is open on the glasses', async () => {
+    const { server, store, fleet } = await pairedTwice()
+    server.revoke('code-session-1')
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(fleet.state.machines.map(m => m.id)).toEqual(['env-m1'])
+    expect(fleet.state.notice).toBeNull()
+    expect(fleet.machine('env-m1')!.session.accessToken).toBe('code-session-2')
+    expect(await store.get('t3g2.machines')).toContain('code-session-2')
+  })
+
+  it('moves the open thread to the new login and stops using the old one', async () => {
+    const { server, open } = await pairedTwice()
+    expect(server.openSockets('code-session-2')).toBeGreaterThanOrEqual(2) // the thread list and the open thread
+    await vi.advanceTimersByTimeAsync(130_000)
+    expect(server.openSockets('code-session-1')).toBe(0)
+    const before = server.openSockets('code-session-2')
+    open.close()
+    expect(server.openSockets('code-session-2')).toBe(before - 1)
+  })
+
+  it('ignores a refusal that was already on its way for the old login', async () => {
+    vi.useFakeTimers()
+    const server = fakeServer()
+    const fleet = new Fleet(server.net, memory(), 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    const old = fleet.machine('env-m1')!
+    server.revoke('code-session-1')
+    let release = () => {}
+    server.held.shell = new Promise(resolve => { release = resolve })
+    const late = old.poll()
+    await fleet.pair('box.tail.ts.net', 'SECONDCODE')
+    release()
+    await late
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(fleet.machine('env-m1')?.session.accessToken).toBe('code-session-2')
+    expect(fleet.state.notice).toBeNull()
+  })
+
+  it('keeps the thread live when the network drops during the move', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', { OPEN: 1 })
+    const server = fakeServer()
+    const fleet = new Fleet(server.net, memory(), 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    fleet.machine('env-m1')!.openThread('t1', () => {})
+    await vi.advanceTimersByTimeAsync(100)
+    server.held.offline = true
+    await fleet.pair('box.tail.ts.net', 'SECONDCODE')
+    await vi.advanceTimersByTimeAsync(100)
+    const withoutThread = server.openSockets('code-session-2')
+    server.held.offline = false
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(server.openSockets('code-session-2')).toBe(withoutThread + 1)
+  })
+
+  it.each([
+    ['paired again', async (fleet: Fleet) => fleet.pair('http://box:3773', 'SECONDCODE'), ['code-session-2']],
+    ['removed', async (fleet: Fleet) => fleet.remove('env-m1'), []],
+  ])('does not bring back the old login when a machine is %s while its secure address is being tried', async (_, change, logins) => {
+    vi.useFakeTimers()
+    const server = fakeServer()
+    const fleet = new Fleet(server.net, memory(), 'test')
+    await fleet.init()
+    await fleet.pair('http://box:3773', 'FIRSTCODE')
+    let release = () => {}
+    server.held.secureRoute = new Promise(resolve => { release = resolve })
+    CANDIDATE_ORIGINS.push(SECURE_ORIGIN)
+    try {
+      const upgrade = fleet.upgradeRoutes()
+      await change(fleet)
+      release()
+      await upgrade
+    } finally {
+      CANDIDATE_ORIGINS.pop()
+    }
+    expect(fleet.state.machines.map(m => fleet.machine(m.id)!.session.accessToken)).toEqual(logins)
+  })
+
+  it('does not say to pair again when that was done while the old login was being removed', async () => {
+    vi.useFakeTimers()
+    const server = fakeServer()
+    const store = memory()
+    const fleet = new Fleet(server.net, store, 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    server.revoke('code-session-1')
+    const save = store.set
+    let release = () => {}
+    const slow = new Promise<void>(resolve => { release = resolve })
+    store.set = async (key, value) => { if (value === '[]') await slow; return save(key, value) }
+    const refused = fleet.machine('env-m1')!.poll()
+    await vi.advanceTimersByTimeAsync(100)
+    const pairing = fleet.pair('box.tail.ts.net', 'SECONDCODE')
+    await vi.advanceTimersByTimeAsync(100)
+    release()
+    await Promise.all([refused, pairing])
+    await vi.advanceTimersByTimeAsync(100)
+    expect(fleet.machine('env-m1')?.session.accessToken).toBe('code-session-2')
+    expect(fleet.state.notice).toBeNull()
+    expect(await store.get('t3g2.machines')).toContain('code-session-2')
+  })
+
+  it('still removes the machine when its current login is revoked', async () => {
+    const { server, fleet } = await pairedTwice()
+    server.revoke('code-session-2')
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(fleet.state.machines).toEqual([])
+    expect(fleet.state.notice).toContain('Pair it again')
+  })
+})
+
+describe('pairing with a token made on the server', () => {
+  const expiresAt = '2126-12-06T03:37:42.835Z'
+  const permissions = ['orchestration:read', 'orchestration:operate', 'filesystem:read']
+
+  it('checks it with the server and stores what the server says about it', async () => {
+    const server = fakeServer()
+    server.valid.set(ISSUED, { permissions, expiresAt })
+    const store = memory()
+    const fleet = new Fleet(server.net, store, 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', ` ${ISSUED.slice(0, 50)}\n ${ISSUED.slice(50)}\n`)
+    expect(fleet.machine('env-m1')!.session).toEqual({ origin: 'https://box.tail.ts.net', accessToken: ISSUED, expiresAt: Date.parse(expiresAt), scope: permissions.join(' ') })
+    expect(server.requests.some(r => r.path === '/oauth/token')).toBe(false)
+    expect(server.requests.find(r => r.path === '/api/auth/session')!.init.redirect).toBe('error')
+    const again = new Fleet(server.net, store, 'test')
+    await again.init()
+    expect(again.state.machines).toHaveLength(1)
+  })
+
+  it('does not send a token that was cut short as if it were a pairing code', async () => {
+    const server = fakeServer()
+    const fleet = new Fleet(server.net, memory(), 'test')
+    await fleet.init()
+    await expect(fleet.pair('box.tail.ts.net', ISSUED.slice(0, 45))).rejects.toThrow('not copied whole')
+    expect(server.requests.some(r => r.path === '/oauth/token')).toBe(false)
+  })
+
+  it.each([
+    ['is not known to the server', null],
+    ['cannot read threads', { permissions: ['filesystem:read'], expiresAt }],
+    ['has no expiry the app can read', { permissions, expiresAt: 'soon' }],
+  ])('refuses one that %s, keeps the working login, and never repeats the token', async (_, login) => {
+    const server = fakeServer()
+    const store = memory()
+    const fleet = new Fleet(server.net, store, 'test')
+    await fleet.init()
+    await fleet.pair('box.tail.ts.net', 'FIRSTCODE')
+    if (login) server.valid.set(ISSUED, login)
+    const error = await fleet.pair('box.tail.ts.net', ISSUED).catch(e => e as Error)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).not.toContain(ISSUED)
+    expect(fleet.machine('env-m1')!.session.accessToken).toBe('code-session-1')
+    expect(await store.get('t3g2.machines')).not.toContain(ISSUED)
   })
 })

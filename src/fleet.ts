@@ -2,7 +2,7 @@ import type { Net } from './net'
 import { DEFAULT_SETTINGS, loadSettings, normalizePages, pagePrompt, saveSettings, UPDATE_RULE, threadPageId, type NewThreadSettings, type Page, type PageUpdates, type ThreadPage } from './settings'
 import { CANDIDATE_ORIGINS } from './config'
 import { diagnose, type DiagStep } from './t3/diagnose'
-import { exchangePairing, fetchDescriptor, type Descriptor } from './t3/http'
+import { acceptIssuedToken, exchangePairing, fetchDescriptor, isIssuedToken, type Descriptor } from './t3/http'
 import { canOperate } from './t3/launch'
 import { askingFirst } from './t3/pinned'
 import { DEMO_ID, DEMO_PAGE_THREAD, DemoMachine } from './t3/demo'
@@ -70,6 +70,7 @@ export class Fleet {
   private promptListeners = new Set<() => void>()
   private flush: ReturnType<typeof setTimeout> | undefined
   /** Machine ids that are currently showing cached (pre-connection) threads. */
+  private saving: Promise<void> = Promise.resolve()
   private syncingMachines = new Set<string>()
   /** Timestamp of the first recompute(true) call — used to gate refreshServerTheme. */
   private firstPaint = 0
@@ -158,6 +159,7 @@ export class Fleet {
       if (machine.session.origin.startsWith('https:')) continue
       for (const origin of secure) {
         const descriptor = await fetchDescriptor(this.net, origin, 4_000).catch(() => null)
+        if (this.machines.get(machine.id) !== machine) break // paired again or removed meanwhile
         if (descriptor?.environmentId !== machine.id) continue
         machine.stop()
         this.attach({ ...machine.record, session: { ...machine.session, origin } })
@@ -174,24 +176,29 @@ export class Fleet {
   }
 
   private attach(record: MachineRecord, cachedShell?: ShellSnapshot) {
-    this.machines.get(record.id)?.stop()
     const id = record.id
-    const machine = new Machine(
+    const replaced = this.machines.get(id)
+    replaced?.stop()
+    // A replaced machine can still get answers for its old login, above all a refusal. They say nothing about the new one.
+    const isCurrent = () => this.machines.get(id) === machine
+    const machine: Machine = new Machine(
       this.net,
       record,
       (immediate?: boolean) => {
+        if (!isCurrent()) return
         // B: first live data triggers an immediate recompute; subsequent updates use the debounce.
         if (immediate && this.syncingMachines.has(id)) this.syncingMachines.delete(id)
         this.recompute(immediate)
       },
-      machineId => void this.authLost(machineId),
-      (shell, fromSnapshot) => this.onShellUpdate(id, record.session.origin, shell, fromSnapshot),
+      machineId => { if (isCurrent()) void this.authLost(machineId) },
+      (shell, fromSnapshot) => { if (isCurrent()) this.onShellUpdate(id, record.session.origin, shell, fromSnapshot) },
     )
     if (cachedShell) {
       machine.loadCachedShell(cachedShell)
       this.syncingMachines.add(id)
     }
     this.machines.set(id, machine)
+    replaced?.handOver(machine)
     machine.start()
   }
 
@@ -220,7 +227,9 @@ export class Fleet {
   async pair(host: string, code: string) {
     const target = parsePairing(host, code)
     const descriptor = await fetchDescriptor(this.net, target.origin)
-    const session = await exchangePairing(this.net, target, this.clientLabel)
+    const session = isIssuedToken(target.credential)
+      ? await acceptIssuedToken(this.net, target)
+      : await exchangePairing(this.net, target, this.clientLabel)
     const record: MachineRecord = { id: descriptor.environmentId, label: descriptor.label, session }
     this.attach(record)
     if (!this.state.defaultMachineId || this.state.defaultMachineId === DEMO_ID) this.state = { ...this.state, defaultMachineId: record.id }
@@ -262,6 +271,7 @@ export class Fleet {
   private async authLost(id: string) {
     const label = this.machines.get(id)?.record.label ?? 'A server'
     await this.remove(id)
+    if (this.machines.has(id)) return // paired again meanwhile
     this.state = { ...this.state, notice: `${label} rejected this device. Pair it again.` }
     this.recompute(true)
   }
@@ -339,7 +349,14 @@ export class Fleet {
     this.recompute(true)
   }
 
-  private async persist() {
+  /** One save at a time, so a slow older one cannot land last and undo a new pairing. */
+  private persist(): Promise<void> {
+    const save = this.saving.then(() => this.saveMachines())
+    this.saving = save.catch(() => {})
+    return save
+  }
+
+  private async saveMachines() {
     await this.store.set(MACHINES_KEY, JSON.stringify([...this.machines.values()].filter(m => m.id !== DEMO_ID).map(m => m.record)))
     if (this.state.defaultMachineId) await this.store.set(DEFAULT_KEY, this.state.defaultMachineId)
     else await this.store.remove(DEFAULT_KEY)

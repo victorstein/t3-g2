@@ -85,6 +85,12 @@ The app's page in the Even Realities app holds everything the glasses don't, in 
    Leave out `orchestration:operate` for a watch-only pairing (no sending, answering, task control). `filesystem:read` lets the glasses show pictures and HTML an agent saved as a file and linked in a reply (`![chart](C:\path\chart.png)`); without it only attached pictures open. `diagnostics:read` adds spend and tokens to the Usage page; `providers:manage` lets you spend reset credits from the glasses. These three are optional.
 3. Open G2 for T3 Code in the Even Realities app, enter the address and code. Pair more machines the same way; their pinned threads are merged.
 
+A pairing code signs the app in for 30 days. To pair once for longer, make a token on that machine and enter it in place of the code:
+```bash
+t3 auth session issue --label "G2 glasses" --ttl 365d --token-only --scope orchestration:read --scope orchestration:operate --scope filesystem:read
+```
+The token is the login itself, not a one-time code: whoever has it can use it until it expires or you revoke it (`t3 auth session list`, then `t3 auth session revoke <id>`). Move it to the phone privately and do not keep a copy.
+
 The T3 server turns voice messages into text with its own speech model (Settings → Voice in T3), in the language you speak. When it cannot, the recording goes to the thread and the agent transcribes it, so then that machine needs speech-to-text, for example [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a model in `~/.cache/whisper-models`. The instructions sent with each recording can be edited on the phone; a note on how many lines of reply fit the screen (fewer when comfortable, more when compact) is added automatically.
 
 ## Develop
@@ -148,7 +154,7 @@ tools/calibrate.html   measures the firmware font's glyph widths in the simulato
 
 ### How it talks to T3
 
-- `POST /oauth/token` exchanges the one-time pairing code for a bearer session.
+- `POST /oauth/token` exchanges the one-time pairing code for a bearer session. A token made on the server skips this: `GET /api/auth/session` checks it and gives its scopes and expiry.
 - `orchestration.subscribeShell` (thread list) and `orchestration.subscribeThread` (messages and activity) stream over WebSocket; it falls back to polling if sockets are blocked.
 - Dashboard, usage and tasks: `server.refreshProviders` (a machine's own provider limits), the `subscribeServerConfig` stream with `usageLimitSources` (accounts behind a limit source such as a proxy), `server.getUsageSummary` (spend and tokens), `server.getHostResources`, `scheduledTasks.list` / `runNow` / `setEnabled`, and `provider.consumeResetCredit` to reset a limit (for a source account, with the account and credit ids).
 - Pictures: message `attachments` and markdown images in replies. `assets.createUrl` signs one (`attachment`, `media-file` or `workspace-file`), and the app downloads that `/api/assets/<token>/<name>` path from the same server only (the path is checked to stay on the paired origin; the signed token is the permission, so no bearer header is sent).

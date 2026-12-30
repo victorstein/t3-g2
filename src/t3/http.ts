@@ -61,6 +61,28 @@ export async function exchangePairing(net: Net, target: PairingTarget, label: st
   }
 }
 
+/** What `t3 auth session issue` prints is two parts joined by a dot; a pairing code is 12 letters and digits. Length also catches a token cut short. */
+export const isIssuedToken = (credential: string) => credential.includes('.') || credential.length > 40
+
+/** The login a token stands for, as the server reports it. `expiresAt` is NaN when the server leaves it out. */
+export async function readSession(net: Net, origin: string, accessToken: string): Promise<Session> {
+  const session: Session = { origin, accessToken, expiresAt: 0, scope: '' }
+  const response = await net.fetch(`${origin}/api/auth/session`, { headers: headers(session), signal: fetchTimeout(), redirect: 'error' })
+  refuseRedirected(session, response)
+  // T3 answers 200 for a refused token too, and its `scopes` leaves out the finer ones such as filesystem:read.
+  const login = await json<{ authenticated: boolean; permissions?: string[]; scopes?: string[]; expiresAt?: string }>(response)
+  if (!login.authenticated) throw new AuthError('The server refused that token: it expired, was revoked or was not copied whole.')
+  return { ...session, expiresAt: Date.parse(login.expiresAt ?? ''), scope: (login.permissions ?? login.scopes ?? []).join(' ') }
+}
+
+/** Signs in with a token made on the server, which lasts as long as whoever made it chose. */
+export async function acceptIssuedToken(net: Net, target: PairingTarget): Promise<Session> {
+  const session = await readSession(net, target.origin, target.credential)
+  if (!Number.isFinite(session.expiresAt)) throw new Error('The server did not say when that token expires.')
+  if (!session.scope.split(' ').includes('orchestration:read')) throw new Error('That token cannot read threads. Make one with orchestration:read.')
+  return session
+}
+
 export async function fetchShell(net: Net, session: Session): Promise<ShellSnapshot> {
   const response = await net.fetch(
     `${session.origin}/api/orchestration/shell?omitIdleSubagents=1&omitOlderSettled=1`,
@@ -119,11 +141,11 @@ export async function uploadAttachment(net: Net, session: Session, relativeUrl: 
   if (!response.ok) throw new Error(`Upload failed (${response.status}).`)
 }
 
-/** The response half of the redirect protection described on uploadAttachment. */
+/** The response half of the redirect protection described on uploadAttachment, also for a token being checked. */
 export function refuseRedirected(session: Session, response: Response): void {
   const offOrigin = !!response.url && new URL(response.url).origin !== new URL(session.origin).origin
   if (response.redirected || response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400) || offOrigin) {
-    throw new Error('Upload refused: the server redirected it.')
+    throw new Error('Refused: the server redirected the request.')
   }
 }
 

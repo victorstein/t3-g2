@@ -18,7 +18,7 @@ export function parsePairing(host: string, code = ''): PairingTarget {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Use an http(s) address.')
 
   const fromHash = new URLSearchParams(url.hash.replace(/^#/, '')).get('token')
-  const credential = (fromHash ?? url.searchParams.get('token') ?? code).trim()
+  const credential = (fromHash ?? url.searchParams.get('token') ?? code).replace(/\s+/g, '') // a long token copied from a terminal can carry line breaks
   if (!credential) throw new Error('Enter the pairing code, or paste the full pairing link.')
   return { origin: url.origin, credential }
 }

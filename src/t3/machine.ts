@@ -10,7 +10,7 @@ import {
 import type { ResetTarget } from './limits'
 import { launchThread, type Attachment, type LaunchInput, type StillValid } from './launch'
 import { isBusy, isGlassesThread, isOtherThread, toPinned } from './pinned'
-import { rpc, warmRpc } from './rpc'
+import { closeRpcWhenIdle, rpc, warmRpc } from './rpc'
 import { parseServerConfig, type ServerConfig } from './serverConfig'
 import { respondToRequest, sendTextMessage, sendVoiceMessage, type RequestResponse } from './send'
 import type { Session } from './session'
@@ -32,6 +32,13 @@ export type LinkState = 'connecting' | 'live' | 'retrying'
 
 export interface OpenThread {
   close(): void
+}
+
+interface Followed {
+  threadId: string
+  onLive: (live: ThreadLive) => void
+  machine: Machine
+  stop: () => void
 }
 
 /** A thread at a glance, for the list: what it is doing now and its latest reply. */
@@ -76,6 +83,7 @@ export class Machine {
   private configCache: Promise<ServerConfig> | null = null
   private configCacheClearedAt = 0
   private watched = new Map<string, Watched>()
+  private followed = new Set<Followed>()
   insights: Insights = emptyInsights()
   private insightAt: Partial<Record<keyof Insights, number>> = {}
 
@@ -304,12 +312,31 @@ export class Machine {
    * WebViews block sockets) it falls back to refetching the snapshot every few seconds.
    */
   openThread(threadId: string, onLive: (live: ThreadLive) => void): OpenThread {
+    const thread: Followed = { threadId, onLive, machine: this, stop: this.follow(threadId, onLive) }
+    this.followed.add(thread)
+    return { close() { thread.stop(); thread.machine.followed.delete(thread) } }
+  }
+
+  /** Pairing again replaces this object: whatever has a thread open carries on with the new login. */
+  handOver(next: Machine) {
+    for (const thread of this.followed) {
+      thread.stop()
+      thread.machine = next
+      thread.stop = next.follow(thread.threadId, thread.onLive)
+      next.followed.add(thread)
+    }
+    this.followed.clear()
+    closeRpcWhenIdle(this.session)
+  }
+
+  private follow(threadId: string, onLive: (live: ThreadLive) => void): () => void {
     warmRpc(this.net, this.session)
     let closed = false
     let live: ThreadLive | null = null
     let handle: StreamHandle | null = null
     let streaming = false
     let poller: ReturnType<typeof setInterval> | undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
     const emit = (next: ThreadLive) => { live = next; if (!closed) onLive(next) }
 
     const load = async () => {
@@ -317,13 +344,14 @@ export class Machine {
       if (!closed) emit(liveFromSnapshot(snapshot as never))
     }
 
-    void (async () => {
+    const start = async () => {
       try {
         await load()
       } catch (error) {
         if (error instanceof AuthError) return this.onAuthLost(this.id)
         this.error = error instanceof Error ? error.message : 'Could not load the thread.'
         this.onChange()
+        if (!closed) retry = setTimeout(() => void start(), THREAD_FALLBACK_POLL_MS)
         return
       }
       if (closed) return
@@ -337,9 +365,10 @@ export class Machine {
         onAuthLost: () => this.onAuthLost(this.id),
       })
       poller = setInterval(() => { if (!streaming && !closed) void load().catch(() => {}) }, THREAD_FALLBACK_POLL_MS)
-    })()
+    }
+    void start()
 
-    return { close() { closed = true; handle?.close(); clearInterval(poller) } }
+    return () => { closed = true; handle?.close(); clearInterval(poller); clearTimeout(retry) }
   }
 
   /** The words in a recording, by this server's own speech model. Null when it cannot tell: send the WAV then. */

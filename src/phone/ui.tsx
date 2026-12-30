@@ -202,8 +202,8 @@ export function PairForm({ fleet, origin, label, intro }: { fleet: Fleet; origin
       )}
       <div className="flex gap-2 items-end">
         <label className="flex-1 block space-y-1">
-          <span className="text-[13px] text-text-dim">Pairing code</span>
-          <Input className="w-full" value={code} onChange={e => setCode(e.target.value)} placeholder="Pairing code" autoCapitalize="off" spellCheck={false} aria-label="Pairing code" />
+          <span className="text-[13px] text-text-dim">Pairing code or token</span>
+          <Input className="w-full" value={code} onChange={e => setCode(e.target.value)} placeholder="Pairing code or token" autoCapitalize="off" spellCheck={false} aria-label="Pairing code or token" />
         </label>
         <Button type="submit" size="sm" disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</Button>
       </div>

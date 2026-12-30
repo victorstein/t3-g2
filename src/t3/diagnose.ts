@@ -1,5 +1,5 @@
 import type { Net } from '../net'
-import { AuthError, fetchDescriptor } from './http'
+import { fetchDescriptor, readSession } from './http'
 import { canOperate } from './launch'
 import { rpc } from './rpc'
 import type { Session } from './session'
@@ -32,13 +32,8 @@ export async function diagnose(net: Net, session: Session): Promise<DiagStep[]> 
   if (!reach.ok) return steps
 
   steps.push(await timed('Signed in', async () => {
-    const response = await net.fetch(`${session.origin}/api/auth/session`, {
-      headers: { authorization: `Bearer ${session.accessToken}`, 'x-t3-orchestration-protocol': '2' },
-      signal: AbortSignal.timeout(8_000),
-    })
-    if (response.status === 401 || response.status === 403) throw new AuthError()
-    if (!response.ok) throw new Error(`Server returned ${response.status}`)
-    return 'session accepted'
+    const { expiresAt } = await readSession(net, session.origin, session.accessToken)
+    return Number.isFinite(expiresAt) ? `session accepted, valid until ${new Date(expiresAt).toISOString().slice(0, 10)}` : 'session accepted'
   }))
 
   steps.push(await timed('Live connection', async () => {
