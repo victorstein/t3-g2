@@ -9,7 +9,7 @@ It only reads. It is not in the public package, because its address names your o
 1. The Even app on the phone asks `https://<machine>.<tailnet>.ts.net:8443/<secret>` once a minute.
 2. Tailscale Serve passes that to `127.0.0.1:8791` on the Mac. Only the tailnet can reach it.
 3. launchd holds that port and starts `serve.mjs` for each request. It answers and exits, so nothing stays running.
-4. `serve.mjs` reads T3's thread list with its own read-only login and returns counts, titles, states and times. Never messages.
+4. `serve.mjs` reads T3's thread list with its own read-only login and returns counts, titles, states, times, and whether a thread is work or personal. Never messages.
 
 The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `desks.json`, or `WORDS` in `src/widget/desks.ts` (the two "T3 …" problems are in `answer.ts`) and then [update the Mac](#update-the-mac). One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
 

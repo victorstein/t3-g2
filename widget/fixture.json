@@ -1,12 +1,12 @@
 {
   "config": {},
   "response": {
-    "head": "Add a search page\nneeds approval, 12 min",
-    "below": "2 working",
+    "head": "Add a search page\nwork, needs approval, 12 min",
+    "below": "Personal: Write release notes\nWork: Update the documentation",
     "top": "1 needs you, 2 working",
-    "name1": "Add a\nsearch page\n★ 12 min",
-    "name2": "Update the\ndocument…\n1 h",
-    "name3": "Write release\nnotes\n18 min",
+    "name1": "Add a search\npage\nwork 12m",
+    "name2": "Update the\ndocument…\nwork 1h",
+    "name3": "Write release\nnotes\npersonal 18m",
     "name4": "",
     "more": "",
     "readAt": "As of 20:51",

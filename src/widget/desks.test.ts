@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { textWidth } from '../glasses/font'
+import { SAFETY_PX, textWidth } from '../glasses/font'
 import { EXPANDED_DESKS, HEAD_PX, NAME_PX } from './desks'
 import { answer } from './answer'
 import { problemView, statusView, type WidgetThread } from './status'
@@ -125,6 +125,20 @@ describe('who works, and for what', () => {
     const crowded = see(at('p', running('recipes', 9)), at('w', running('customer-newsletter-archive', 8)), at('w', running('b', 7)), at('none', running('a-long-loose-idea', 6)), at('none', running('c', 5)))
     expect(crowded.below).toMatch(/^Personal: recipes\nWork: [a-z-]+…, \+1; Other: [a-z-]+…, \+1$/)
   })
+  it.each([
+    ['Checkout page - fix totals', 'Checkout\npage - fix to…'], ['one two three- four five', 'one two\nthree- four f…'], ['checkout-page-totals', 'checkout-\npage-totals'],
+    ['Supercalifragilistic', 'Supercalifrag\nilistic'], ['--------------------------------', '-----------\n----------…'],
+  ])('breaks %s under a desk without changing it', (title, shown) => {
+    expect(see(running(title, 1)).name1).toBe(`${shown}\npersonal 1m`)
+  })
+  it('gives one long name both lines of the card', () => {
+    expect(see(at('w', running('Look into the slow checkout page and its totals', 1))).below).toBe('Work: Look into the slow checkout\npage and its totals')
+  })
+  it('has a word for a thread without a title', () => {
+    const view = see(at('w', asks(' ', 1)), at('p', running('', 1)))
+    expect([view.head.split('\n')[0], view.below, view.name2]).toEqual(['Untitled', 'Personal: Untitled', 'Untitled\npersonal 1m'])
+    expect(see(running(' '.repeat(300) + 'late', 1)).name1).toBe('late\npersonal 1m')
+  })
   it('counts the names that do not fit, and never cuts the count', () => {
     const view = see(...Array.from({ length: 9 }, (_, i) => at('p', running(`garden-part-${i}`, 90 - i))))
     expect(view.below).toBe('Personal: garden-part-0\ngarden-part-1, garden-part-2, +6')
@@ -142,6 +156,7 @@ describe('who works, and for what', () => {
         for (const [text, width, lines] of [[view.head, HEAD_PX, 2], [view.below, HEAD_PX, 2], [view.name1, NAME_PX, 3], [view.name2, NAME_PX, 3]] as const) {
           expect(text.split('\n').length).toBeLessThanOrEqual(lines)
           for (const line of text.split('\n')) expect(textWidth(line), line).toBeLessThanOrEqual(width)
+          if (text === view.below) for (const line of text.split('\n')) expect(textWidth(line), line).toBeLessThanOrEqual(width - SAFETY_PX)
         }
       }
     }
