@@ -343,9 +343,9 @@ export class Machine {
   }
 
   /** The words in a recording, by this server's own speech model. Null when it cannot tell: send the WAV then. */
-  async transcribe(pcm16: Uint8Array): Promise<string | null> {
+  async transcribe(pcm16: Uint8Array, signal?: AbortSignal): Promise<string | null> {
     try {
-      return await this.guard(() => transcribe(this.net, this.session, pcm16))
+      return await this.guard(() => transcribe(this.net, this.session, pcm16, signal))
     } catch (error) {
       if (error instanceof AuthError) throw error
       return null

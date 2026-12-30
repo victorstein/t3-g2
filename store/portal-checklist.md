@@ -60,7 +60,7 @@ An independent, open-source client for T3 Code; not made by or affiliated with T
 
 Keep your coding agents moving from your glasses.
 
-See your T3 Code threads live: which agents are working, what each is doing right now, and replies as they stream in. Hold the touchpad to send a voice message; the agent transcribes it on your own machine.
+See your T3 Code threads live: which agents are working, what each is doing right now, and replies as they stream in. Hold the touchpad to send a voice message; your T3 server turns it into text on your own machine.
 
 - Pages: Pinned, Chats, Dashboard, Usage, Scheduled tasks
 - Dashboard: what needs you (allow or deny an approval), running agents, machines, spend, limits
@@ -72,7 +72,7 @@ See your T3 Code threads live: which agents are working, what each is doing righ
 - Seven phone themes (Even, T3 Code, T3 Chat, Grove, Ocean, Ember, Iris) with light/dark and Follow T3
 - Several machines at once; hands-free recording; cancel a voice message before it sends
 
-Source: https://github.com/h3cz/t3-g2
+Source: https://github.com/victorstein/t3-g2
 ```
 
 ---
@@ -108,7 +108,7 @@ AI technology used. Recording starts when you hold the touchpad or choose hands-
 ## Privacy policy URL
 
 ```
-https://github.com/h3cz/t3-g2/blob/hecz/PRIVACY.md
+https://github.com/victorstein/t3-g2/blob/main/PRIVACY.md
 ```
 
 ---
@@ -116,7 +116,7 @@ https://github.com/h3cz/t3-g2/blob/hecz/PRIVACY.md
 ## Support URL
 
 ```
-https://github.com/h3cz/t3-g2/issues
+https://github.com/victorstein/t3-g2/issues
 ```
 
 ---
@@ -124,7 +124,7 @@ https://github.com/h3cz/t3-g2/issues
 ## Security / vulnerability reporting
 
 ```
-https://github.com/h3cz/t3-g2/security/advisories/new
+https://github.com/victorstein/t3-g2/security/advisories/new
 ```
 
 ---
@@ -179,8 +179,8 @@ Cover image: `store/screenshots/2-live-thread.png` (live thread activity)
 - [x] Camera permission not listed (Snap & Ask hidden from public build)
 - [x] Disclaimer present in About: "not made by or affiliated with T3 Tools or Even Realities"
 - [x] Tag changed from "T3 Code" to "ai"
-- [x] Support URL: https://github.com/h3cz/t3-g2/issues (Issues enabled via gh api)
-- [x] Security URL: https://github.com/h3cz/t3-g2/security/advisories/new (private vuln reporting enabled via gh api)
+- [ ] Support URL: https://github.com/victorstein/t3-g2/issues (Issues enabled via gh api)
+- [ ] Security URL: https://github.com/victorstein/t3-g2/security/advisories/new (private vuln reporting enabled via gh api)
 - [x] Tailscale requirement stated in About
 - [x] Reviewer notes explain demo navigation and *.ts.net whitelist
 - [x] Feature claims verified against README/src: threads, dashboard, usage, tasks, pages, alerts, quick replies, images, themes ✓

@@ -69,7 +69,24 @@ describe('transcribe', () => {
 
   it('times out', async () => {
     const never = netReturning(() => new Promise<Response>(() => {}))
-    await expect(transcribe(never, session, speech(), 20)).rejects.toMatchObject({ reason: 'failed', message: 'Transcription timed out.' })
+    await expect(transcribe(never, session, speech(), undefined, 20)).rejects.toMatchObject({ reason: 'failed', message: 'Transcription timed out.' })
+  })
+
+  it('refuses a redirect, and an answer from another host', async () => {
+    const seen: Array<{ url: string; init?: RequestInit }> = []
+    await expect(transcribe(netReturning(() => new Response(null, { status: 307 }), seen), session, speech())).rejects.toMatchObject({ reason: 'failed' })
+    expect(seen[0].init?.redirect).toBe('error')
+    const elsewhere = json(200, { text: 'injected' })
+    Object.defineProperty(elsewhere, 'url', { value: 'https://evil.test/api/voice/transcribe' })
+    await expect(transcribe(netReturning(() => elsewhere), session, speech())).rejects.toMatchObject({ reason: 'failed' })
+  })
+
+  it('stops the request when the message is cancelled', async () => {
+    const seen: Array<{ url: string; init?: RequestInit }> = []
+    const cancel = new AbortController()
+    void transcribe(netReturning(() => new Promise<Response>(() => {}), seen), session, speech(), cancel.signal, 20).catch(() => {})
+    cancel.abort()
+    expect(seen[0].init?.signal?.aborted).toBe(true)
   })
 
   it('reports a lost session', async () => {

@@ -115,11 +115,16 @@ export async function uploadAttachment(net: Net, session: Session, relativeUrl: 
   } catch (error) {
     throw new Error('Upload failed: the server could not be reached or tried to redirect it.', { cause: error })
   }
+  refuseRedirected(session, response)
+  if (!response.ok) throw new Error(`Upload failed (${response.status}).`)
+}
+
+/** The response half of the redirect protection described on uploadAttachment. */
+export function refuseRedirected(session: Session, response: Response): void {
   const offOrigin = !!response.url && new URL(response.url).origin !== new URL(session.origin).origin
   if (response.redirected || response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400) || offOrigin) {
     throw new Error('Upload refused: the server redirected it.')
   }
-  if (!response.ok) throw new Error(`Upload failed (${response.status}).`)
 }
 
 export interface Descriptor {

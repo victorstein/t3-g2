@@ -1,6 +1,6 @@
 # Privacy policy: G2 for T3 Code
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-29_
 
 This policy covers the private Even Hub build of **G2 for T3 Code** (`com.stein.t3g2`), maintained at [victorstein/t3-g2](https://github.com/victorstein/t3-g2), a fork of [h3cz/t3-g2](https://github.com/h3cz/t3-g2) and [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2) by Raj Sharma.
 
@@ -21,7 +21,7 @@ The Camera permission is not requested by the public build. It is used only in p
 
 ## Voice recordings
 
-A recording goes only to the T3 server you are talking to: start recording by holding the touchpad or choosing hands-free recording. As soon as you stop, that server turns it into text with its own speech model, so you can read the words, and cancel, before the countdown ends. The text is then sent as your message. When the server cannot do that, the recording is attached to your thread as a WAV file when you send it. Empty, very short or silent recordings are discarded on the device and never uploaded. This app does not transcribe audio or send it anywhere else. Any further processing depends on your server and its configured AI provider. In demo mode nothing is uploaded at all.
+A recording goes only to the T3 server you are talking to: start recording by holding the touchpad or choosing hands-free recording. As soon as you stop, that server turns it into text with its own speech model, so you can read the words, and cancel, before it is sent. The text is then sent as your message. When the server cannot do that, the recording is attached to your thread as a WAV file when you send it. Empty, very short or silent recordings are discarded on the device and never uploaded. This app does not transcribe audio or send it anywhere else. Any further processing depends on your server and its configured AI provider. In demo mode nothing is uploaded at all.
 
 ## Photos (Snap & Ask — personal builds only)
 

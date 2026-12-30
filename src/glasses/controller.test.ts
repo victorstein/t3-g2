@@ -207,13 +207,111 @@ describe('speech turned into text by the T3 server', () => {
     expect(g.sendVoice).not.toHaveBeenCalled()
   })
 
-  it('waits for slow words after the countdown', async () => {
+  it('starts the countdown only once slow words can be read', async () => {
     const g = await hearing('slow words', 9000)
     await g.record()
     await vi.advanceTimersByTimeAsync(8000)
+    expect(g.peek.statusRow(false).text).toContain('hearing…')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.peek.statusRow(false).text).toContain('“slow words”')
     expect(g.sendText).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('a swipe before the words come sends them without a countdown; a tap still stops them', async () => {
+    const g = await hearing('slow words', 5000)
+    await g.record()
+    await g.input.swipe()
+    expect(g.sendText).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await g.record()
+    await g.input.swipe()
+    await g.input.tap()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['tap, then hold', async (g: Awaited<ReturnType<typeof hearing>>) => { await g.input.tap(); await g.input.longPress() }],
+    ['the menu', async (g: Awaited<ReturnType<typeof hearing>>) => { await g.input.menu(MENU_CANCEL_SEND) }],
+    ['closing the app', async (g: Awaited<ReturnType<typeof hearing>>) => { await g.send({ sysEvent: { eventType: T.SYSTEM_EXIT_EVENT } } as EvenHubEvent) }],
+  ])('%s while the words are still coming sends nothing and stops the request', async (_, cancel) => {
+    const g = await hearing('late words', 9000)
+    await g.record()
+    await vi.advanceTimersByTimeAsync(5000)
+    await cancel(g)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(g.sendText).not.toHaveBeenCalled()
+    expect(g.sendVoice).not.toHaveBeenCalled()
+    expect((g.transcribe.mock.calls[0] as unknown as [Uint8Array, AbortSignal])[1].aborted).toBe(true)
+  })
+
+  it('sends straight away when the countdown is off, but can be cancelled until the words come', async () => {
+    const g = await hearing('go', 2000)
+    g.state.settings = { ...g.state.settings, sendDelay: 0 }
+    await g.record()
     await vi.advanceTimersByTimeAsync(2000)
     expect(g.sendText).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await g.record()
+    await g.input.tap()
+    await g.input.longPress()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  describe('answering a question', () => {
+    async function asked(words: string | null, ms = 0) {
+      const g = await hearing(words, ms)
+      let push: (live: ThreadLive) => void = () => {}
+      const respond = vi.fn(async (_threadId: string, _requestId: string, _response: { answers?: Record<string, unknown> }) => {})
+      Object.assign(g.machines.m1, { respond, openThread: (_id: string, onLive: (live: ThreadLive) => void) => { push = onLive; return { close() {} } } })
+      await g.openFromPhone('a')
+      const request = { kind: 'question', requestId: 'r1', questions: [{ id: 'q1', question: 'Delete it?', header: '', multiSelect: false, options: [] }] }
+      const live = (requests: unknown[]) => push({ ...emptyLive(), sequence: 1, requests } as unknown as ThreadLive)
+      live([request])
+      await vi.advanceTimersByTimeAsync(500)
+      await g.input.tap()
+      expect(g.peek.screen).toBe('answer')
+      await g.record()
+      return { ...g, respond, live }
+    }
+
+    it('shows the words before answering with them', async () => {
+      const g = await asked('no, keep it')
+      expect(g.peek.statusRow(false).text).toContain('“no, keep it”')
+      expect(g.respond).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(g.respond).toHaveBeenCalledTimes(1)
+      expect(g.respond.mock.calls[0][2].answers).toEqual({ q1: 'no, keep it' })
+    })
+
+    it('cancelling keeps the question open and answers nothing', async () => {
+      const g = await asked('yes')
+      await g.input.tap()
+      await g.input.longPress()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(g.respond).not.toHaveBeenCalled()
+      expect(g.peek.screen).toBe('answer')
+    })
+
+    it('answers nothing once it was answered somewhere else, or the app closed', async () => {
+      const g = await asked('late', 5000)
+      g.live([])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(g.peek.hold).toBeNull()
+      expect(g.peek.notice).toBe('Answered somewhere else.')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(g.respond).not.toHaveBeenCalled()
+
+      const closed = await asked('late', 5000)
+      await closed.send({ sysEvent: { eventType: T.SYSTEM_EXIT_EVENT } } as EvenHubEvent)
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(closed.respond).not.toHaveBeenCalled()
+    })
   })
 
   it('cancelling after reading the words sends nothing', async () => {
@@ -235,13 +333,13 @@ describe('speech turned into text by the T3 server', () => {
     g.transcribe.mockImplementation(() => new Promise(() => {}))
     await g.record()
     await vi.advanceTimersByTimeAsync(1000)
-    expect(g.peek.statusRow(false).text).toContain('sending in')
+    expect(g.peek.statusRow(false).text).toContain('hearing…')
   })
 
   it('sends nothing when no words were heard, and the next message still goes', async () => {
     const g = await hearing('')
     await g.record()
-    await vi.advanceTimersByTimeAsync(3000)
+    await vi.advanceTimersByTimeAsync(500)
     expect(g.peek.notice).toBe('Heard no words. Nothing was sent.')
     expect(g.sendText).not.toHaveBeenCalled()
     expect(g.sendVoice).not.toHaveBeenCalled()

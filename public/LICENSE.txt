@@ -1,5 +1,5 @@
-Licences for T3 Code G2 (h3cz)
-==============================
+Licences for G2 for T3 Code
+===========================
 
 This app is built on open-source T3 Code G2, under the MIT License below.
 Links are written without their scheme (github.com/...), as the app package may not carry web addresses.

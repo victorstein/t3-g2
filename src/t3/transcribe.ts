@@ -1,6 +1,6 @@
 import { audioProblem } from '../audio/wav'
 import type { Net } from '../net'
-import { AuthError } from './http'
+import { AuthError, refuseRedirected } from './http'
 import { canOperate } from './launch'
 import type { Session } from './session'
 
@@ -50,12 +50,17 @@ export class TranscribeError extends Error {
 }
 
 /** Returns the words heard (possibly empty). Throws AuthError, or TranscribeError for anything else. */
-export async function transcribe(net: Net, session: Session, pcm16: Uint8Array, timeoutMs = TRANSCRIBE_TIMEOUT_MS): Promise<string> {
+export async function transcribe(net: Net, session: Session, pcm16: Uint8Array, signal?: AbortSignal, timeoutMs = TRANSCRIBE_TIMEOUT_MS): Promise<string> {
   if (!canOperate(session)) throw new TranscribeError('unsupported', 'Read-only pairing.')
   if (audioProblem(pcm16)) return ''
+  // The server hears one recording at a time, so one that is no longer wanted must not keep it busy.
+  const request = new AbortController()
+  const abort = () => request.abort()
+  if (signal?.aborted) abort()
+  signal?.addEventListener('abort', abort)
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new TranscribeError('failed', 'Transcription timed out.')), timeoutMs)
+    timer = setTimeout(() => { reject(new TranscribeError('failed', 'Transcription timed out.')); abort() }, timeoutMs)
   })
   try {
     const response = await Promise.race([
@@ -63,9 +68,12 @@ export async function transcribe(net: Net, session: Session, pcm16: Uint8Array, 
         method: 'POST',
         headers: { authorization: `Bearer ${session.accessToken}`, 'content-type': 'application/octet-stream' },
         body: transcribeBody(pcm16) as BodyInit,
+        redirect: 'error',
+        signal: request.signal,
       }),
       timeout,
     ])
+    refuseRedirected(session, response)
     if (response.status === 401) throw new AuthError()
     if (response.status === 404 || response.status === 403) throw new TranscribeError('unsupported', `Server returned ${response.status}.`)
     const body = await Promise.race([response.json().catch(() => null), timeout]) as { text?: unknown; reason?: unknown } | null
@@ -80,5 +88,6 @@ export async function transcribe(net: Net, session: Session, pcm16: Uint8Array, 
     throw new TranscribeError('failed', error instanceof Error ? error.message : String(error))
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', abort)
   }
 }

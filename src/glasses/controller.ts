@@ -1172,6 +1172,7 @@ export class GlassesController {
     if (this.recorder.busy || this.sending) return false
     const thread = this.fleet.machine(machineId)?.thread(threadId)
     if (!thread) return false
+    if (this.answer) this.hold?.cancel()
     this.answer = null
     // Leaving the generate screen drops what it was doing, so the picture cannot take over the screen later.
     this.stopGenerate()
@@ -1244,6 +1245,7 @@ export class GlassesController {
       const what = this.photo ? `${SNAP_MARK} photo + voice` : '●'
       return this.hold.waiting
         ? { text: `${what} waiting · swipe: send · hold: cancel`, brightness: BRIGHT }
+        : this.hold.preparing ? { text: `${what} hearing… · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
         : { text: this.heard ? clipWidth(`${what} ${this.hold.left} · “${this.heard}”`, FULL_W) : `${what} sending in ${this.hold.left} · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
     }
     if (this.sending) return { text: `${spinner(this.tick)} sending ${this.photo ? `${SNAP_MARK} photo + voice` : 'voice message'}…`, brightness: BRIGHT }
@@ -2269,6 +2271,7 @@ export class GlassesController {
   }
 
   private closeAnswer(notice?: string) {
+    this.hold?.cancel() // a spoken answer that has no question any more
     this.answer = null
     this.screen = 'thread'
     if (notice) void this.showNotice(notice)
@@ -2847,15 +2850,18 @@ export class GlassesController {
 
     const wav = pcm16ToWav(recording.pcm)
     this.heard = null
+    this.recordings++
     // A spoken answer to the current question.
     if (this.screen === 'answer' && this.answer?.request.kind === 'question') {
       const a = this.answer
       const q = this.answer.request.questions[a.q]
-      this.sending = true
-      void this.refresh()
-      const words = await this.hear(this.current && this.machineOf(this.current), recording.pcm)
-      this.sending = false
+      const cancel = new AbortController()
+      const hearing = this.hear(this.current && this.machineOf(this.current), recording.pcm, cancel.signal)
+      const result = await this.holdSend(this.fleet.state.settings.sendDelay, hearing)
+      if (result !== 'sent') cancel.abort()
       if (this.answer !== a) return this.refresh()
+      if (result !== 'sent') { this.cancelledAt = Date.now(); return this.showNotice('Cancelled. Nothing was sent.', 3000) }
+      const words = await hearing
       if (words === '') return this.showNotice(NO_WORDS, 3000)
       a.voiced[q.id] = words ?? wav
       delete a.chosen[q.id]
@@ -2882,7 +2888,9 @@ export class GlassesController {
     // hold cancels (as does Cancel voice send in the menu that gesture opens). A tap with nothing after it
     // discards the message once the wait limit passes, so a stray tap cannot leave it queued for ever.
     const delay = this.fleet.state.settings.sendDelay
+    const cancel = new AbortController()
     const giveUp = (notice: string) => {
+      cancel.abort()
       this.cancelledAt = Date.now()
       this.photo = null
       this.sending = false
@@ -2890,15 +2898,11 @@ export class GlassesController {
       if (target.kind === 'generate' && this.gen === target.gen) this.leaveGenerate()
       return this.showNotice(notice, 3000)
     }
-    // Starts now, so the words can be read, and cancelled, during the countdown. A photo needs its recording.
+    // A photo needs its recording.
     const machineId = target.kind === 'page' ? target.page.machineId : target.machineId
-    const hearing = photo ? Promise.resolve(null) : this.hear(this.fleet.machine(machineId), pcm)
-    if (delay > 0) {
-      const hold = startSendHold(() => void this.refresh(), delay)
-      this.hold = hold
-      void this.refresh() // the first tick fired before `this.hold` was set
-      const result = await hold.done
-      if (this.hold === hold) this.hold = null
+    const hearing = photo ? null : this.hear(this.fleet.machine(machineId), pcm, cancel.signal)
+    if (delay > 0 || hearing) {
+      const result = await this.holdSend(delay, hearing)
       if (result !== 'sent') return giveUp(result === 'expired' ? `${photo ? 'Photo and voice' : 'Voice message'} discarded (no action).` : 'Cancelled. Nothing was sent.')
     }
 
@@ -2932,13 +2936,27 @@ export class GlassesController {
     }
   }
 
+  /**
+   * The countdown before a send. With `hearing`, it starts when the words are known, so they can always be read
+   * first, and the wait for them can be cancelled too.
+   */
+  private async holdSend(delay: number, hearing: Promise<string | null> | null) {
+    const hold = startSendHold(() => void this.refresh(), delay, undefined, hearing ?? undefined)
+    // No words: nothing will be sent, so there is nothing to count down to.
+    void hearing?.then(words => { if (words === '') hold.sendNow() })
+    this.hold = hold
+    void this.refresh() // the first tick fired before `this.hold` was set
+    const result = await hold.done
+    if (this.hold === hold) this.hold = null
+    return result
+  }
+
   /** The words in a recording, or null when they are unknown and the agent gets the recording. */
-  private async hear(machine: Machine | null | undefined, pcm: Uint8Array): Promise<string | null> {
-    const recording = ++this.recordings
-    const words = await (machine?.transcribe(pcm) ?? Promise.resolve(null)).catch(() => null)
+  private async hear(machine: Machine | null | undefined, pcm: Uint8Array, signal: AbortSignal): Promise<string | null> {
+    const recording = this.recordings
+    const words = await (machine?.transcribe(pcm, signal) ?? Promise.resolve(null)).catch(() => null)
     // The words of a cancelled recording can come during the next one.
     if (recording === this.recordings) this.heard = words
-    if (this.hold) void this.refresh()
     return words
   }
 

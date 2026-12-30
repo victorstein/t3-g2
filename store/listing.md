@@ -46,7 +46,7 @@ An independent, open-source client for T3 Code; not made by or affiliated with T
 
 Keep your coding agents moving from your glasses.
 
-See your T3 Code threads live: which agents are working, what each is doing right now, and replies as they stream in. Hold the touchpad to send a voice message; the agent transcribes it on your own machine.
+See your T3 Code threads live: which agents are working, what each is doing right now, and replies as they stream in. Hold the touchpad to send a voice message; your T3 server turns it into text on your own machine.
 
 - Pages: Pinned, Chats, Dashboard, Usage, Scheduled tasks
 - Dashboard: what needs you (allow or deny an approval), running agents, machines, spend, limits
@@ -58,13 +58,13 @@ See your T3 Code threads live: which agents are working, what each is doing righ
 - Seven phone themes (Even, T3 Code, T3 Chat, Grove, Ocean, Ember, Iris) with light/dark and Follow T3
 - Several machines at once; hands-free recording; cancel a voice message before it sends
 
-Source: https://github.com/h3cz/t3-g2
+Source: https://github.com/victorstein/t3-g2
 
 ## Privacy
 
-**Policy:** https://github.com/h3cz/t3-g2/blob/hecz/PRIVACY.md
+**Policy:** https://github.com/victorstein/t3-g2/blob/main/PRIVACY.md
 
-**Support:** https://github.com/h3cz/t3-g2/issues
+**Support:** https://github.com/victorstein/t3-g2/issues
 
 **Access permissions:**
 - Network: only your own T3 Code server over Tailscale HTTPS (`*.ts.net`)
@@ -80,7 +80,7 @@ G2 for T3 Code is an open-source Even Hub client for T3 Code (the open-source AI
 
 ## Release notes (0.1.36)
 
-Swipe between tabs on the phone (Threads, Pages, Display, Alerts, Voice, Machines). App source and links in the About section now point to this fork (https://github.com/h3cz/t3-g2).
+Swipe between tabs on the phone (Threads, Pages, Display, Alerts, Voice, Machines). App source and links in the About section now point to this fork (https://github.com/victorstein/t3-g2).
 
 ## Release notes (0.1.37)
 

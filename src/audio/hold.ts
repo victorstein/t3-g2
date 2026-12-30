@@ -22,15 +22,21 @@ export interface SendHold {
   wait(): void
   /** True once `wait()` has stopped the countdown. */
   readonly waiting: boolean
+  /** True until `ready` settles: the countdown has not started. */
+  readonly preparing: boolean
   readonly left: number
 }
 
 /**
  * A grace period before a voice message goes out. `onTick` fires with the seconds left so the display
  * can show the countdown. It can be cancelled, skipped, or paused while the user is busy elsewhere.
+ * With `ready` (which must not reject), the countdown starts, and anything is sent, only after it settles.
  */
-export function startSendHold(onTick: (left: number) => void, seconds: number, waitLimit = WAIT_LIMIT_SECONDS): SendHold {
+export function startSendHold(onTick: (left: number) => void, seconds: number, waitLimit = WAIT_LIMIT_SECONDS, ready?: Promise<unknown>): SendHold {
   let left = seconds
+  let preparing = ready !== undefined
+  let paused = false
+  let skip = seconds <= 0
   let settled = false
   let timer: ReturnType<typeof setInterval> | undefined
   let waitTimer: ReturnType<typeof setTimeout> | undefined
@@ -47,6 +53,7 @@ export function startSendHold(onTick: (left: number) => void, seconds: number, w
   }
   const run = () => {
     clearInterval(timer)
+    if (settled || preparing || paused || waiting) return
     timer = setInterval(() => {
       left -= 1
       if (left <= 0) return end('sent')
@@ -55,13 +62,25 @@ export function startSendHold(onTick: (left: number) => void, seconds: number, w
   }
   run()
   onTick(left)
+  void ready?.then(() => {
+    preparing = false
+    if (settled) return
+    if (skip && !waiting) return end('sent')
+    run()
+    onTick(left)
+  })
 
   return {
     done,
     cancel: () => end('cancelled'),
-    sendNow: () => end('sent'),
-    pause: () => { if (!settled) clearInterval(timer) },
-    resume: () => { if (!settled && !waiting) run() },
+    sendNow: () => {
+      if (!preparing) return end('sent')
+      skip = true
+      waiting = false
+      clearTimeout(waitTimer)
+    },
+    pause: () => { paused = true; clearInterval(timer) },
+    resume: () => { paused = false; run() },
     wait: () => {
       if (settled || waiting) return // a second tap does not extend the wait
       waiting = true
@@ -70,6 +89,7 @@ export function startSendHold(onTick: (left: number) => void, seconds: number, w
       onTick(left)
     },
     get waiting() { return waiting },
+    get preparing() { return preparing },
     get left() { return left },
   }
 }
