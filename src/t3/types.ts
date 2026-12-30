@@ -50,6 +50,8 @@ export interface ThreadMessage {
   createdAt: string
   /** 'agent' when another thread's agent wrote this user-role message. */
   createdBy?: 'user' | 'agent' | 'system' | string
+  /** The turn it belongs to. */
+  runId?: number | string | null
   /** The thread that sent it, for agent-to-agent messages. */
   senderThreadId?: string
   /** Images and files on the message (an agent's screenshot, an HTML render). */

@@ -13,6 +13,14 @@ It only reads. It is not in the public package, because its address names your o
 
 The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `desks.json`, or `WORDS` in `src/widget/desks.ts` (the two "T3 …" problems are in `answer.ts`) and then [update the Mac](#update-the-mac). One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
 
+## Who needs you
+
+T3's own requests count: an approval, a question form, a step only you can do. So does a turn that ended with a question. T3 has no mark for that, so `serve.mjs` reads the last messages of the few threads it could apply to and looks for a question mark outside code, links, quotes, tables and drafts that start with an @name. The text stays on the server.
+
+Such a question counts from the reply that asked it until you write there again, for 12 hours at most. Settled, snoozed and archived threads do not count, nor do subagents. A thread that another agent launched counts only if you wrote the last message in it.
+
+An earlier question stays open when a later turn only reports, or fails. It misses a request without a question mark ("Say go and I start"), and a question in a draft or a checklist can raise a hand for nothing.
+
 ## The pictures
 
 The repository and the app carry only an empty desk. The rest is yours to draw: `desks.json`, beside `serve.mjs`, is a list of four desks, each with six base64 PNGs of 100×100 px in greys on black, at most 20,000 base64 characters each:

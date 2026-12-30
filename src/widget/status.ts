@@ -23,6 +23,14 @@ export interface WidgetThread extends ThreadShell {
   runningSubagentCount?: number
   latestRunStartedAt?: string | null
   latestRunBackgroundWake?: boolean
+  latestRunRequestedAt?: string | null
+  latestRunCompletedAt?: string | null
+  /** 'agent' for a thread that another agent launched. */
+  createdBy?: string
+  /** Only what the person wrote: T3 leaves out agent messages and wakes here. */
+  latestUserAuthoredMessageAt?: string | null
+  /** Added by `withQuestions`: when a turn ended with a question that is still open. */
+  askedAt?: string
 }
 
 export interface Row { title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number }
@@ -43,7 +51,8 @@ function needsYou(t: WidgetThread): Row | null {
     return { title: t.title, state: request.kind === 'user_input' ? 'Question' : 'Approval', since: timeOf(request.createdAt) }
   }
   const handover = t.pendingBackgroundTasks?.find(task => task.needsUserAction)
-  return handover ? { title: t.title, state: 'Your step', since: timeOf(handover.needsUserActionAt ?? t.updatedAt) } : null
+  if (handover) return { title: t.title, state: 'Your step', since: timeOf(handover.needsUserActionAt ?? t.updatedAt) }
+  return t.askedAt ? { title: t.title, state: 'Question', since: timeOf(t.askedAt) } : null
 }
 
 function subagentAsksThePerson(t: WidgetThread): boolean {

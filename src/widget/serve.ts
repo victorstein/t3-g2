@@ -6,9 +6,10 @@ import { Socket } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Net } from '../net'
-import { fetchShell } from '../t3/http'
+import { fetchShell, fetchThread } from '../t3/http'
 import type { Session } from '../t3/session'
 import { answer } from './answer'
+import { withQuestions } from './questions'
 
 const T3_ORIGIN = 'http://127.0.0.1:3773'
 const EVEN_APP_TIMEOUT_MS = 15_000
@@ -28,11 +29,18 @@ function readArt(): unknown {
   }
 }
 
+async function readThreads() {
+  const net = { fetch } as Net
+  const session = { origin: T3_ORIGIN, accessToken: read('t3-token') } as Session
+  const readMessages = async (threadId: string) => (await fetchThread(net, session, threadId)).projection.messages
+  return withQuestions(await fetchShell(net, session), new Date(), readMessages)
+}
+
 const server = createServer(async (request, response) => {
   const { status, body } = await answer(
     { method: request.method, url: request.url, version: request.headers['x-evenhub-plugin-version'] },
     read('secret'),
-    () => fetchShell({ fetch } as Net, { origin: T3_ORIGIN, accessToken: read('t3-token') } as Session),
+    readThreads,
     undefined,
     readArt(),
   )
