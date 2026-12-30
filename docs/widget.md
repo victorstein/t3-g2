@@ -13,6 +13,12 @@ It only reads. It is not in the public package, because its address names your o
 
 The layout is part of the uploaded app. The texts and pictures come from the Mac with every answer, so changing them needs no upload: edit `desks.json`, or `WORDS` in `src/widget/desks.ts` (the two "T3 …" problems are in `answer.ts`) and then [update the Mac](#update-the-mac). One answer serves both the desks (app 0.4.0 and later) and the older list (0.3.0).
 
+## Who works, and for what
+
+Below the desks the card names who works, sorted into personal and work; the expanded view says it under each desk. Whoever needs you keeps the top of the card.
+
+T3 has no such mark, so `serve.mjs` looks for a folder called `work` or `personal` in the path of the thread's project, and at the thread's group if that has one of those names. When neither says it, or they disagree, the card says "Other" and the desk says nothing: no label beats a wrong one.
+
 ## Who needs you
 
 T3's own requests count: an approval, a question form, a step only you can do. So does a turn that ended with a question. T3 has no mark for that, so `serve.mjs` reads the last messages of the few threads it could apply to and looks for a question mark outside code, links, quotes, tables and drafts that start with an @name. The text stays on the server.

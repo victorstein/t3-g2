@@ -36,7 +36,7 @@ describe('a turn that ended with a question', () => {
   })
   it('stays open when a later turn only reports, and counts from the question', async () => {
     const { name } = await show(finished({}, 5), [person(80, 1), reply(50, 1, 'Shall I?'), agent(6, 2), reply(5, 2, 'The build passed.')])
-    expect(name).toBe('Thread A\n★ 50 min')
+    expect(name).toBe('Thread A\n50m')
   })
   it('is closed by an answer: working at once, and quiet after a reply that asks nothing', async () => {
     const answered = [reply(50, 1, 'Shall I?'), person(3, 2)]
@@ -52,12 +52,12 @@ describe('a turn that ended with a question', () => {
   })
   it('counts from the oldest one that is still open', async () => {
     const { name } = await show(finished({}, 5), [person(80, 1), reply(50, 1, 'Shall I?'), agent(6, 2), reply(5, 2, 'And this too?')])
-    expect(name).toBe('Thread A\n★ 50 min')
+    expect(name).toBe('Thread A\n50m')
   })
   it.each(['failed', 'interrupted', 'cancelled'] as const)('stays open when a later turn was %s, whose own words do not count', async status => {
     const later = { status, latestRunRequestedAt: ago(6) }
     const messages = (first: string) => [person(80, 1), reply(50, 1, first), agent(6, 2), reply(5, 2, 'What is this?')]
-    expect((await show(finished(later, 5), messages('Shall I?'))).name).toBe('Thread A\n★ 50 min')
+    expect((await show(finished(later, 5), messages('Shall I?'))).name).toBe('Thread A\n50m')
     expect((await show(finished(later, 5), messages('Done.'))).says).toBe('Nothing running')
   })
   it('comes before the background work the same turn waits for', async () => {

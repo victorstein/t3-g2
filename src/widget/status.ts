@@ -3,7 +3,7 @@ import { MARK } from '../glasses/screens'
 import { isSnoozed } from '../t3/pinned'
 import { desksProblem, desksView } from './desks'
 import type { Wardrobe } from './looks'
-import type { ShellSnapshot, ThreadShell } from '../t3/types'
+import type { ProjectShell, ShellSnapshot, ThreadShell } from '../t3/types'
 
 export const ROWS = 6
 export const CARD_TEXT_PX = 320
@@ -28,13 +28,16 @@ export interface WidgetThread extends ThreadShell {
   latestRunCompletedAt?: string | null
   /** 'agent' for a thread that another agent launched. */
   createdBy?: string
+  /** Where the person put it in T3's sidebar. */
+  group?: { name: string } | null
   /** Only what the person wrote: T3 leaves out agent messages and wakes here. */
   latestUserAuthoredMessageAt?: string | null
   /** Added by `withQuestions`: when a turn ended with a question that is still open. */
   askedAt?: string
 }
 
-export interface Row { id: string; title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number }
+export type Kind = 'personal' | 'work'
+export interface Row { id: string; title: string; state: 'Approval' | 'Question' | 'Your step' | 'Working'; since: number; kind?: Kind }
 
 /** Who waits for the person and who works, longest first. */
 export interface Agents { asking: Row[]; busy: Row[] }
@@ -43,6 +46,13 @@ const isSubagent = (t: WidgetThread) => t.lineage.relationshipToParent === 'suba
 
 // An unreadable date counts as just now: NaN would leave the whole list unsorted.
 const timeOf = (date: string) => Date.parse(date) || Number.MAX_SAFE_INTEGER
+
+/** From the folder of its project and its group. Undefined when neither says it, or they disagree: no label beats a wrong one. */
+function kindOf(t: WidgetThread, projects: ProjectShell[]): Kind | undefined {
+  const folders = projects.find(p => p.id === t.projectId)?.workspaceRoot?.split('/') ?? []
+  const said = new Set([...folders, t.group?.name ?? ''].map(name => name.toLowerCase()).filter(name => name === 'personal' || name === 'work'))
+  return said.size === 1 ? ([...said][0] as Kind) : undefined
+}
 
 // The rules below follow T3's own `resolveThreadAwarenessPhaseV2` and `subagentUserWait` (T3 Code beta,
 // December 2026). There a run with status `waiting` is still working: it does not wait for the person.
@@ -108,8 +118,12 @@ export function statusView(snapshot: ShellSnapshot, now: Date, version = '', war
 function agentsIn(snapshot: ShellSnapshot, now: Date): Agents {
   const threads = (snapshot.threads as WidgetThread[]).filter(t => !t.archivedAt && !t.deletedAt && !isSnoozed(t, now.getTime()))
   const longestFirst = (a: Row, b: Row) => a.since - b.since
-  const asking = threads.flatMap(t => needsYou(t) ?? []).sort(longestFirst)
-  const busy = threads.flatMap(t => (needsYou(t) ? [] : working(t) ?? [])).sort(longestFirst)
+  const rowsOf = (read: (t: WidgetThread) => Row | null) => threads.flatMap(t => {
+    const row = read(t)
+    return row ? { ...row, kind: kindOf(t, snapshot.projects) } : []
+  }).sort(longestFirst)
+  const asking = rowsOf(needsYou)
+  const busy = rowsOf(t => (needsYou(t) ? null : working(t)))
   return { asking, busy }
 }
 

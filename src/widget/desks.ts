@@ -1,9 +1,7 @@
-import { fitWidth, wrapWidth } from '../glasses/font'
-import { MARK } from '../glasses/screens'
+import { fitWidth, SAFETY_PX, textWidth, wrapWidth } from '../glasses/font'
 import { castOfTheDay, dress, looksIn, type Look, type Pose, type Wardrobe } from './looks'
 import { duration, type Agents, type Row } from './status'
 
-export const CARD_DESKS = 3
 export const EXPANDED_DESKS = 4
 export const HEAD_PX = 320
 export const NAME_PX = 132
@@ -18,7 +16,9 @@ const WORDS = {
   working: (n: number) => `${n} working`,
   needYou: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   hidden: (n: number) => `${n} more not shown`,
-  waiting: (row: Row, time: string) => `${{ Approval: 'needs approval', Question: 'has a question', 'Your step': 'needs your step', Working: 'working' }[row.state]}, ${time}`,
+  others: (n: number) => (n ? `, +${n} more` : ''),
+  waiting: (row: Row, time: string) => [row.kind, { Approval: 'needs approval', Question: 'has a question', 'Your step': 'needs your step', Working: 'working' }[row.state], time].filter(Boolean).join(', '),
+  kinds: { personal: 'Personal: ', work: 'Work: ', other: 'Other: ' },
 }
 
 /** Without a usable picture the text stands alone. */
@@ -31,11 +31,44 @@ const pictures = (at: (desk: number) => [Look | undefined, Pose]) => ({ desk1: p
 
 const TITLE_CHARS = 200 // two lines hold about 30, and wrapping gets slow with thousands
 
-function name(row: Row | undefined, asking: boolean, time: string): string {
+/** Cuts the text, never what is said after it. */
+const cut = (text: string, after: string, px: number) => fitWidth(text.slice(0, TITLE_CHARS), px - textWidth(after)) + after
+
+const fits = (line: string, px: number) => textWidth(line) <= px - SAFETY_PX
+
+/** As many names as fit on a line, and how many do not. */
+function named(label: string, rows: Row[], px: number): string {
+  const titles = rows.map(row => fitWidth(row.title.slice(0, TITLE_CHARS), px))
+  for (let shown = rows.length; shown > 1; shown--) {
+    const line = label + titles.slice(0, shown).join(', ') + (rows.length > shown ? `, +${rows.length - shown}` : '')
+    if (fits(line, px)) return line
+  }
+  return cut(label + titles[0], rows.length > 1 ? `, +${rows.length - 1}` : '', px)
+}
+
+function whoWorks(busy: Row[]): string {
+  const [first, second, third] = (['personal', 'work', 'other'] as const)
+    .map(kind => ({ label: WORDS.kinds[kind], rows: busy.filter(row => (row.kind ?? 'other') === kind) }))
+    .filter(({ rows }) => rows.length)
+  if (!first) return ''
+  if (!second) {
+    const left = first.rows.findIndex((_, i) => i > 0 && !fits(first.label + first.rows.slice(0, i + 1).map(row => row.title).join(', '), HEAD_PX))
+    if (left > 0) return `${named(first.label, first.rows.slice(0, left), HEAD_PX)}\n${named('', first.rows.slice(left), HEAD_PX)}`
+    return named(first.label, first.rows, HEAD_PX)
+  }
+  const last = third ? `; ${named(third.label, third.rows, HEAD_PX / 2)}` : ''
+  return `${named(first.label, first.rows, HEAD_PX)}\n${named(second.label, second.rows, HEAD_PX - textWidth(last))}${last}`
+}
+
+/** The raised hand says who waits, so the narrow line under a name keeps to the kind and the time. */
+function name(row: Row | undefined, time: string): string {
   if (!row) return ''
-  const lines = wrapWidth(row.title.slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim(), NAME_PX)
-  const title = lines.length > 2 ? [lines[0], fitWidth(lines.slice(1).join(' '), NAME_PX)] : lines
-  return [...title, asking ? `${MARK.ask} ${time}` : time].join('\n')
+  const whole = row.title.slice(0, TITLE_CHARS).replace(/\s+/g, ' ').trim()
+  // Many names are words joined by hyphens: a line may end after one.
+  const lines = wrapWidth(whole.replace(/-(?=\S)/g, '- '), NAME_PX).map(line => line.replace(/- /g, '-'))
+  const title = fitWidth(whole, NAME_PX) === whole ? [whole] : lines.length > 2 ? [lines[0], fitWidth(lines.slice(1).join(lines[1].endsWith('-') ? '' : ' '), NAME_PX)] : lines
+  const short = time.replace(' min', 'm').replace(' h', 'h').replace(' days', 'd')
+  return [...title, row.kind ? `${row.kind} ${short}` : short].join('\n')
 }
 
 export function desksView({ asking, busy }: Agents, now: Date, wardrobe: Wardrobe) {
@@ -46,8 +79,7 @@ export function desksView({ asking, busy }: Agents, now: Date, wardrobe: Wardrob
   const asleep = castOfTheDay(looks, now)
   const waited = (row: Row) => now.getTime() - row.since
   const time = (row: Row) => duration(waited(row))
-  const nameAt = (desk: number) => name(rows[desk], desk < asking.length, rows[desk] ? time(rows[desk]) : '')
-  const hidden = (desks: number) => (rows.length > desks ? WORDS.hidden(rows.length - desks) : '')
+  const nameAt = (desk: number) => name(rows[desk], rows[desk] ? time(rows[desk]) : '')
   const busyCount = busy.length ? WORDS.working(busy.length) : ''
   const counts = [asking.length ? WORDS.needYou(asking.length) : WORDS.calm, busyCount].filter(Boolean).join(', ')
   const at = (desk: number): [Look | undefined, Pose] => {
@@ -58,11 +90,11 @@ export function desksView({ asking, busy }: Agents, now: Date, wardrobe: Wardrob
     return [look, waited(rows[desk]) >= OUT_OF_PATIENCE_MS ? 'rage' : 'ask']
   }
   return {
-    head: !rows.length ? WORDS.idle : asking[0] ? `${fitWidth(asking[0].title, HEAD_PX)}\n${WORDS.waiting(asking[0], time(asking[0]))}` : WORDS.calm,
-    below: [asking.length > 1 ? counts : busyCount, hidden(CARD_DESKS)].filter(Boolean).join('\n'),
+    head: !rows.length ? WORDS.idle : asking[0] ? `${cut(asking[0].title, WORDS.others(asking.length - 1), HEAD_PX)}\n${WORDS.waiting(asking[0], time(asking[0]))}` : `${WORDS.calm}\n${busyCount}`,
+    below: whoWorks(busy),
     top: rows.length ? counts : WORDS.idle,
     name1: nameAt(0), name2: nameAt(1), name3: nameAt(2), name4: nameAt(3),
-    more: hidden(EXPANDED_DESKS),
+    more: rows.length > EXPANDED_DESKS ? WORDS.hidden(rows.length - EXPANDED_DESKS) : '',
     ...pictures(at),
   }
 }

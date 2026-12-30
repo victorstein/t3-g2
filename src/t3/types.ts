@@ -26,6 +26,7 @@ export interface ThreadShell {
 export interface ProjectShell {
   id: string
   title: string
+  workspaceRoot?: string
 }
 
 export interface ShellSnapshot {
