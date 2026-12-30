@@ -1,6 +1,6 @@
 import { isDenyDecision } from './decisions'
 import { charWidth, fitWidth, LINE_PX, SAFETY_PX, textWidth, wrapWidth } from './font'
-import type { ListField } from '../settings'
+import { FIT_NOTE_START, type ListField } from '../settings'
 import type { Glance } from '../t3/machine'
 import { isBusy } from '../t3/pinned'
 import type { PinnedThread, ThreadMessage, ThreadStatus } from '../t3/types'
@@ -272,8 +272,9 @@ export function plainText(markdown: string): string {
 const VOICE_PREFIX = 'Voice message from my Even G2 glasses'
 
 export function displayText(message: Pick<ThreadMessage, 'role' | 'text'>): string {
-  if (message.role === 'user' && message.text.startsWith(VOICE_PREFIX)) return '(voice message)'
-  return plainText(message.text).trim()
+  if (message.role !== 'user') return plainText(message.text).trim()
+  if (message.text.startsWith(VOICE_PREFIX)) return '(voice message)'
+  return plainText(message.text.split(`\n\n${FIT_NOTE_START}`)[0]).trim()
 }
 
 /**

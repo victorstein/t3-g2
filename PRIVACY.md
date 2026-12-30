@@ -2,7 +2,7 @@
 
 _Last updated: 2026-12-09_
 
-This policy covers the build published on Even Hub as **G2 for T3 Code** (`dev.hecz.t3g2`), maintained at [h3cz/t3-g2](https://github.com/h3cz/t3-g2), a fork of [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2) by Raj Sharma.
+This policy covers the private Even Hub build of **G2 for T3 Code** (`com.stein.t3g2`), maintained at [victorstein/t3-g2](https://github.com/victorstein/t3-g2), a fork of [h3cz/t3-g2](https://github.com/h3cz/t3-g2) and [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2) by Raj Sharma.
 
 G2 for T3 Code is a client for [T3 Code](https://github.com/pingdotgg/t3code) servers that you run yourself. It has no backend of its own, no accounts, no analytics and no tracking.
 
@@ -21,7 +21,7 @@ The Camera permission is not requested by the public build. It is used only in p
 
 ## Voice recordings
 
-A recording is uploaded as a WAV file only to the T3 server you are talking to, as an attachment on your thread, and only when you send it: start recording by holding the touchpad or choosing hands-free recording. If a send countdown is enabled, you can cancel before the recording is uploaded. Empty, very short or silent recordings are discarded on the device and never uploaded. Transcription happens on your T3 machine, by the agent, using whatever speech-to-text that machine has. This app does not transcribe audio or send it anywhere else. Any further processing depends on your server and its configured AI provider. In demo mode nothing is uploaded at all.
+A recording goes only to the T3 server you are talking to: start recording by holding the touchpad or choosing hands-free recording. As soon as you stop, that server turns it into text with its own speech model, so you can read the words, and cancel, before the countdown ends. The text is then sent as your message. When the server cannot do that, the recording is attached to your thread as a WAV file when you send it. Empty, very short or silent recordings are discarded on the device and never uploaded. This app does not transcribe audio or send it anywhere else. Any further processing depends on your server and its configured AI provider. In demo mode nothing is uploaded at all.
 
 ## Photos (Snap & Ask — personal builds only)
 
@@ -45,8 +45,8 @@ The developer of this app receives none of your data, so there is nothing held b
 
 ## Contact
 
-Questions or problems with this build: https://github.com/h3cz/t3-g2/issues
+Questions or problems with this build: https://github.com/victorstein/t3-g2/issues
 
-Security vulnerabilities: https://github.com/h3cz/t3-g2/security/advisories/new
+Security vulnerabilities: https://github.com/victorstein/t3-g2/security/advisories/new
 
 For the original app: https://github.com/xrehpicx/t3-g2/issues

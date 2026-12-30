@@ -106,9 +106,9 @@ export function VoiceTab({ fleet, state }: { fleet: Fleet; state: FleetState }) 
       <QuickReplies fleet={fleet} saved={s.quickReplies} mode={s.quickReplyMode} />
 
       <Section
-        label="Sent with every voice message"
+        label="Sent with a voice recording"
         action={voice !== DEFAULT_SETTINGS.voicePrompt && <Button size="sm" variant="ghost" onClick={() => setVoice(DEFAULT_SETTINGS.voicePrompt)}>Reset to default</Button>}
-        note={`A note on how much reply fits your glasses (about ${REPLY_FIT[s.density].lines} lines, from the Display tab's density) is added after this.`}
+        note={`Only when your T3 server could not turn your voice into text, so the agent gets the recording. A note on how much reply fits your glasses (about ${REPLY_FIT[s.density].lines} lines, from the Display tab's density) is added to every voice message.`}
       >
         <div className="bg-surface p-3">
           <Textarea value={voice} onChange={e => setVoice(e.target.value)} rows={4} spellCheck={false} aria-label="Instructions sent with voice messages" />

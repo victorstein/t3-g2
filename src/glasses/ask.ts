@@ -69,7 +69,7 @@ const FORMAT = [
   'Only if a simple drawing would explain it better, add one ```svg block: a single <svg viewBox="0 0 576 288"> using only g, line, polyline, polygon, rect, circle, ellipse, path and text, with light strokes on black. No images, links, styles, scripts or entities.',
 ].join('\n')
 
-/** The message sent with the question. `spoken` is the voice instructions (the WAV holds the question). */
+/** The message sent with the question. `spoken` is the question, or the voice instructions when a WAV holds it. */
 export function askPrompt(mode: AskMode, reference: string, spoken?: string): string {
   if (mode === 'read') {
     return [
@@ -85,7 +85,7 @@ export function askPrompt(mode: AskMode, reference: string, spoken?: string): st
   }
   return [
     ...(spoken ? [spoken, ''] : []),
-    'My spoken question (the attached WAV) is about a picture I am looking at on my glasses.',
+    'My spoken question is about a picture I am looking at on my glasses.',
     reference,
     '',
     FORMAT,

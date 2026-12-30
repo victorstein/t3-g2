@@ -47,9 +47,13 @@ import { stripImages } from './media'
 import { latestSettledAssistant, MAX_SMART, SMART_MARK, smartReplies, type SmartReply } from './smartReplies'
 
 type Sdk = typeof import('@evenrealities/even_hub_sdk')
+/** What was said: the words when the T3 server could tell them, and the recording for the agent when not. */
+interface Voice { wav: Uint8Array; words: string | null }
+
 type Screen = 'status' | 'list' | 'thread' | 'compose' | 'answer' | 'media' | 'generate'
 
 const SEEN_KEY = 't3g2.seen'
+const NO_WORDS = 'Heard no words. Nothing was sent.'
 const NOTICE_MS = 4_500
 const RENDER_MS = 300
 const LEVEL_SLOTS = 8
@@ -304,6 +308,9 @@ export class GlassesController {
   private scroll: ScrollState = initialScroll()
   private recorder: Recorder
   private sending = false
+  /** The words of the last recording, shown while it can still be cancelled. */
+  private heard: string | null = null
+  private recordings = 0
   /** The grace period before a voice message goes out; tap, then hold (or Cancel voice send in the menu) cancels it. */
   private hold: SendHold | null = null
   /** Where the voice message in the grace period or being sent goes; the compose screen shows its settings. */
@@ -403,7 +410,7 @@ export class GlassesController {
     cursor: number
     top: number
     chosen: Record<string, string[]>
-    voiced: Record<string, Uint8Array>
+    voiced: Record<string, Uint8Array | string>
   } | null = null
 
   constructor(
@@ -1237,7 +1244,7 @@ export class GlassesController {
       const what = this.photo ? `${SNAP_MARK} photo + voice` : '●'
       return this.hold.waiting
         ? { text: `${what} waiting · swipe: send · hold: cancel`, brightness: BRIGHT }
-        : { text: `${what} sending in ${this.hold.left} · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
+        : { text: this.heard ? clipWidth(`${what} ${this.hold.left} · “${this.heard}”`, FULL_W) : `${what} sending in ${this.hold.left} · swipe: send now · tap+hold: cancel`, brightness: BRIGHT }
     }
     if (this.sending) return { text: `${spinner(this.tick)} sending ${this.photo ? `${SNAP_MARK} photo + voice` : 'voice message'}…`, brightness: BRIGHT }
     if (this.notice) return { text: this.notice, brightness: BRIGHT }
@@ -1751,10 +1758,10 @@ export class GlassesController {
    * thread the picture is from, then follows them for the answer. Nothing goes out once the ask was
    * cancelled or the machine was removed or paired again.
    */
-  private async sendAsk(session: AskSession, wav?: Uint8Array) {
+  private async sendAsk(session: AskSession, voice?: Voice) {
     // A spoken question comes through deliver(), which set `sending`; Read text starts here directly and
     // must not clear the flag of another send that is under way.
-    const owner = wav !== undefined
+    const owner = voice !== undefined
     if (this.ask !== session) { if (owner) this.sending = false; return }
     session.phase = 'sending'
     session.startedAt = Date.now()
@@ -1776,12 +1783,12 @@ export class GlassesController {
       const targets = session.models.length
         ? session.models.map(m => ({ label: m.label, settings: { ...base, instanceId: m.instanceId, model: m.model } }))
         : [{ label: '', settings: base }]
-      const text = askPrompt(session.mode, imageReference(source, name), wav ? voiceText(settings) : undefined)
+      const text = askPrompt(session.mode, imageReference(source, name), voice ? voiceText(settings, voice.words) : undefined)
       const stamp = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       const what = session.mode === 'read' ? 'read text' : session.mode
       const ids = await Promise.all(targets.map(t => machine.launch({
         settings: t.settings, title: `Glasses ${what}${t.label ? ` ${t.label.slice(0, 1)}` : ''} ${stamp}`, text,
-        ...(wav ? { attachment: { name: `voice-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: wav } } : {}),
+        ...(voice?.words === null ? { attachment: { name: `voice-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: voice.wav } } : {}),
         ...(photo ? { photo } : {}),
         stillValid: valid,
       })))
@@ -2089,7 +2096,7 @@ export class GlassesController {
    * Starts the thread on the chosen machine: a Codex model when it offers one, the brief as a WAV and the
    * prompt (with Glasses mode when on). Nothing goes out once cancelled or the machine changed.
    */
-  private async sendGenerate(gen: GenerateSession, wav: Uint8Array) {
+  private async sendGenerate(gen: GenerateSession, voice: Voice) {
     if (this.gen !== gen) { this.sending = false; return }
     gen.phase = 'sending'
     gen.startedAt = Date.now()
@@ -2107,8 +2114,8 @@ export class GlassesController {
       gen.model = chosen.model || config?.defaultModel?.model || ''
       const stamp = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
       const threadId = await machine.launch({
-        settings: chosen, title: `Glasses picture ${stamp}`, text: generatePrompt(gen.glassesMode, voiceText(settings)),
-        attachment: { name: `brief-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: wav },
+        settings: chosen, title: `Glasses picture ${stamp}`, text: generatePrompt(gen.glassesMode, voiceText(settings, voice.words)),
+        ...(voice.words === null ? { attachment: { name: `brief-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: voice.wav } } : {}),
         stillValid: valid,
       })
       this.sending = false
@@ -2345,9 +2352,11 @@ export class GlassesController {
     }
     const answers: Record<string, string | string[]> = {}
     for (const q of a.request.questions) {
-      answers[q.id] = a.voiced[q.id] ? VOICE_ANSWER : q.multiSelect ? (a.chosen[q.id] ?? []) : (a.chosen[q.id]?.[0] ?? '')
+      const said = a.voiced[q.id]
+      answers[q.id] = typeof said === 'string' ? said : said ? VOICE_ANSWER : q.multiSelect ? (a.chosen[q.id] ?? []) : (a.chosen[q.id]?.[0] ?? '')
     }
-    return this.submitAnswer({ answers, voiceByQuestionId: a.voiced })
+    const recordings = Object.entries(a.voiced).filter((e): e is [string, Uint8Array] => typeof e[1] !== 'string')
+    return this.submitAnswer({ answers, voiceByQuestionId: Object.fromEntries(recordings) })
   }
 
   private async submitAnswer(response: Parameters<Machine['respond']>[2]) {
@@ -2837,11 +2846,19 @@ export class GlassesController {
     }
 
     const wav = pcm16ToWav(recording.pcm)
+    this.heard = null
     // A spoken answer to the current question.
     if (this.screen === 'answer' && this.answer?.request.kind === 'question') {
-      const q = this.answer.request.questions[this.answer.q]
-      this.answer.voiced[q.id] = wav
-      delete this.answer.chosen[q.id]
+      const a = this.answer
+      const q = this.answer.request.questions[a.q]
+      this.sending = true
+      void this.refresh()
+      const words = await this.hear(this.current && this.machineOf(this.current), recording.pcm)
+      this.sending = false
+      if (this.answer !== a) return this.refresh()
+      if (words === '') return this.showNotice(NO_WORDS, 3000)
+      a.voiced[q.id] = words ?? wav
+      delete a.chosen[q.id]
       return this.nextQuestion()
     }
     // Where it goes is decided now, not after the wait: the user may open another thread meanwhile.
@@ -2851,7 +2868,7 @@ export class GlassesController {
     if (target.kind === 'ask') { target.ask.phase = 'sending'; void this.refresh() }
     if (target.kind === 'generate') { target.gen.phase = 'sending'; void this.refresh() }
     try {
-      await this.deliver(target, wav, ms, photo ?? undefined)
+      await this.deliver(target, recording.pcm, wav, ms, photo ?? undefined)
     } finally {
       if (this.queued === target) this.queued = null
       if (this.photo === photo) this.photo = null
@@ -2859,29 +2876,36 @@ export class GlassesController {
   }
 
   /** The grace period, then the send. */
-  private async deliver(target: VoiceTarget, wav: Uint8Array, ms: number, snap?: { attachment: Attachment; dest: SnapDestination }) {
+  private async deliver(target: VoiceTarget, pcm: Uint8Array, wav: Uint8Array, ms: number, snap?: { attachment: Attachment; dest: SnapDestination }) {
     const photo = snap?.attachment
     // A grace period to change your mind (set on the phone; 0 sends at once). A swipe sends now; tap, then
     // hold cancels (as does Cancel voice send in the menu that gesture opens). A tap with nothing after it
     // discards the message once the wait limit passes, so a stray tap cannot leave it queued for ever.
     const delay = this.fleet.state.settings.sendDelay
+    const giveUp = (notice: string) => {
+      this.cancelledAt = Date.now()
+      this.photo = null
+      this.sending = false
+      if (target.kind === 'ask' && this.ask === target.ask) this.ask = null
+      if (target.kind === 'generate' && this.gen === target.gen) this.leaveGenerate()
+      return this.showNotice(notice, 3000)
+    }
+    // Starts now, so the words can be read, and cancelled, during the countdown. A photo needs its recording.
+    const machineId = target.kind === 'page' ? target.page.machineId : target.machineId
+    const hearing = photo ? Promise.resolve(null) : this.hear(this.fleet.machine(machineId), pcm)
     if (delay > 0) {
       const hold = startSendHold(() => void this.refresh(), delay)
       this.hold = hold
       void this.refresh() // the first tick fired before `this.hold` was set
       const result = await hold.done
       if (this.hold === hold) this.hold = null
-      if (result !== 'sent') {
-        this.cancelledAt = Date.now()
-        this.photo = null
-        if (target.kind === 'ask' && this.ask === target.ask) this.ask = null
-        if (target.kind === 'generate' && this.gen === target.gen) this.leaveGenerate()
-        return this.showNotice(result === 'expired' ? `${photo ? 'Photo and voice' : 'Voice message'} discarded (no action).` : 'Cancelled. Nothing was sent.', 3000)
-      }
+      if (result !== 'sent') return giveUp(result === 'expired' ? `${photo ? 'Photo and voice' : 'Voice message'} discarded (no action).` : 'Cancelled. Nothing was sent.')
     }
 
     this.sending = true
     await this.refresh()
+    const voice = { wav, words: await hearing }
+    if (voice.words === '') return giveUp(NO_WORDS)
     // Last check before anything is uploaded: the photo goes to the pairing it was taken for, or nowhere.
     // (The target was fixed from the same destination when the recording stopped.)
     if (snap && (!this.pairingHolds(snap.dest) || (target.kind !== 'page' && target.machineId !== snap.dest.machineId))) {
@@ -2893,11 +2917,11 @@ export class GlassesController {
     // or re-pair during preparation cannot let the old session send the photo.
     const stillValid = snap ? () => this.pairingHolds(snap.dest) : undefined
     try {
-      if (target.kind === 'new') await this.sendNewThread(target, wav, photo, stillValid)
-      else if (target.kind === 'page') await this.sendToPage(target.page, wav)
-      else if (target.kind === 'ask') await this.sendAsk(target.ask, wav)
-      else if (target.kind === 'generate') await this.sendGenerate(target.gen, wav)
-      else await this.sendReply(target, wav, ms, photo, stillValid)
+      if (target.kind === 'new') await this.sendNewThread(target, voice, photo, stillValid)
+      else if (target.kind === 'page') await this.sendToPage(target.page, voice)
+      else if (target.kind === 'ask') await this.sendAsk(target.ask, voice)
+      else if (target.kind === 'generate') await this.sendGenerate(target.gen, voice)
+      else await this.sendReply(target, voice, ms, photo, stillValid)
     } catch (error) {
       this.sending = false
       if (error instanceof DestinationChangedError) {
@@ -2906,6 +2930,16 @@ export class GlassesController {
       }
       await this.showNotice(error, 8000)
     }
+  }
+
+  /** The words in a recording, or null when they are unknown and the agent gets the recording. */
+  private async hear(machine: Machine | null | undefined, pcm: Uint8Array): Promise<string | null> {
+    const recording = ++this.recordings
+    const words = await (machine?.transcribe(pcm) ?? Promise.resolve(null)).catch(() => null)
+    // The words of a cancelled recording can come during the next one.
+    if (recording === this.recordings) this.heard = words
+    if (this.hold) void this.refresh()
+    return words
   }
 
   /** Where a voice message recorded on this screen goes, or null if there is nowhere to send it. */
@@ -2936,7 +2970,7 @@ export class GlassesController {
     return { kind: 'reply', machineId: thread.machineId, thread }
   }
 
-  private async sendReply(target: Extract<VoiceTarget, { kind: 'reply' }>, wav: Uint8Array, ms: number, photo?: Attachment, stillValid?: StillValid) {
+  private async sendReply(target: Extract<VoiceTarget, { kind: 'reply' }>, voice: Voice, ms: number, photo?: Attachment, stillValid?: StillValid) {
     const machine = this.fleet.machine(target.machineId)
     if (!machine) {
       this.sending = false
@@ -2945,20 +2979,21 @@ export class GlassesController {
     // Missing from the thread list is not proof the thread is gone (a reconnect can bring back a filtered
     // list), so send anyway; if the server has really lost it, it rejects the send and that error shows.
     const thread = machine.thread(target.thread.id) ?? target.thread
-    const prompt = voiceText(this.fleet.state.settings)
-    await machine.sendVoice(thread, wav, photo ? `${prompt}\n\n${PHOTO_TEXT}` : prompt, photo, stillValid)
+    const prompt = voiceText(this.fleet.state.settings, voice.words)
+    if (voice.words !== null) await machine.sendText(thread, prompt)
+    else await machine.sendVoice(thread, voice.wav, photo ? `${prompt}\n\n${PHOTO_TEXT}` : prompt, photo, stillValid)
     this.sending = false
     const here = this.screen === 'thread' && this.current !== null && keyOf(this.current) === keyOf(thread)
     if (here) {
       this.scroll = jumpToBottom(this.scroll)
-      await this.showNotice(`● sent ${photo ? `${SNAP_MARK} photo + ` : ''}${(ms / 1000).toFixed(1)}s of audio, waiting for reply`)
+      await this.showNotice(voice.words !== null ? clipWidth(`● sent: ${voice.words}`, FULL_W) : `● sent ${photo ? `${SNAP_MARK} photo + ` : ''}${(ms / 1000).toFixed(1)}s of audio, waiting for reply`)
     } else {
       await this.showNotice(`● sent to ${thread.title}`, 3000)
     }
   }
 
   /** A voice message to the thread behind a page: what to change on it. */
-  private async sendToPage(page: ThreadPage, wav: Uint8Array) {
+  private async sendToPage(page: ThreadPage, voice: Voice) {
     const machine = this.fleet.machine(page.machineId)
     // A page removed meanwhile is discarded; its thread is sent to as in sendReply, even if not listed.
     if (!machine || !this.fleet.state.settings.threadPages.some(p => p.id === page.id)) {
@@ -2966,12 +3001,14 @@ export class GlassesController {
       return this.showNotice('Voice message discarded: its page was removed.', 4000)
     }
     const thread = machine.thread(page.threadId) ?? { id: page.threadId, status: 'idle' as const }
-    await machine.sendVoice(thread, wav, `${voiceText(this.fleet.state.settings)}\n\nThis is about the page you keep for my glasses: reply with the whole updated page.`)
+    const prompt = `${voiceText(this.fleet.state.settings, voice.words)}\n\nThis is about the page you keep for my glasses: reply with the whole updated page.`
+    if (voice.words !== null) await machine.sendText(thread, prompt)
+    else await machine.sendVoice(thread, voice.wav, prompt)
     this.sending = false
     await this.showNotice('● sent, the page will update', 3000)
   }
 
-  private async sendNewThread(target: Extract<VoiceTarget, { kind: 'new' }>, wav: Uint8Array, photo?: Attachment, stillValid?: StillValid) {
+  private async sendNewThread(target: Extract<VoiceTarget, { kind: 'new' }>, voice: Voice, photo?: Attachment, stillValid?: StillValid) {
     const machine = target.machineId ? this.fleet.machine(target.machineId) : undefined
     if (!machine) throw new Error('No T3 machine paired.')
     // Only what was captured when the recording stopped: the phone may have changed project or machine since.
@@ -2979,10 +3016,10 @@ export class GlassesController {
     const { forPage, updates, settings, project } = target
     const stamp = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     const title = forPage ? `Glasses page ${stamp}` : `Glasses ${stamp}`
-    const spoken = photo ? `${voiceText(settings)}\n\n${PHOTO_TEXT}` : voiceText(settings)
+    const spoken = photo ? `${voiceText(settings)}\n\n${PHOTO_TEXT}` : voiceText(settings, voice.words)
     const threadId = await machine.launch({
       settings, title, text: forPage ? `${pagePrompt(updates)}\n\n${spoken}` : spoken,
-      attachment: { name: `voice-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: wav },
+      ...(voice.words === null ? { attachment: { name: `voice-${Date.now()}.wav`, mimeType: 'audio/wav', bytes: voice.wav } } : {}),
       ...(photo ? { photo, stillValid } : {}),
     })
     // `sending` stays set until the screen is settled, so the phone cannot open a thread in between. Even so,

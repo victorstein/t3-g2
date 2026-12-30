@@ -271,6 +271,10 @@ describe('density', () => {
 })
 
 describe('voice instructions in the chat', () => {
+  it('show the words that the server heard, without the reply-size note', () => {
+    expect(chatLines([msg('user', voiceText({ voicePrompt: DEFAULT_VOICE_PROMPT, density: 'compact' }, 'run the tests'))])).toEqual(['> run the tests'])
+  })
+
   it('collapse to "(voice message)", with the reply-size note appended', () => {
     expect(chatLines([msg('user', voiceText({ voicePrompt: DEFAULT_VOICE_PROMPT, density: 'compact' }))])).toEqual(['> (voice message)'])
   })

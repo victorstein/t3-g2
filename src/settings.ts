@@ -331,8 +331,10 @@ export const REPLY_FIT: Record<Density, { lines: number; chars: number }> = {
 }
 
 /** The text sent with a voice message: the user's instructions plus how much reply the screen can show. */
-export function voiceText(settings: Pick<NewThreadSettings, 'voicePrompt' | 'density'>): string {
+export const FIT_NOTE_START = 'I read your reply on small glasses'
+
+export function voiceText(settings: Pick<NewThreadSettings, 'voicePrompt' | 'density'>, words: string | null = null): string {
   const fit = REPLY_FIT[settings.density]
-  return `${settings.voicePrompt}\n\nI read your reply on small glasses that fit about ${fit.lines} lines of 50 characters ` +
+  return `${words ?? settings.voicePrompt}\n\n${FIT_NOTE_START} that fit about ${fit.lines} lines of 50 characters ` +
     `(roughly ${fit.chars} characters). Keep it that short if you can: answer first, plain text, no tables or code blocks.`
 }

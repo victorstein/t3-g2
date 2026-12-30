@@ -1,10 +1,10 @@
 # G2 for T3 Code
 
-> Fork of [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2) by Raj Sharma (MIT). Includes [xrehpicx/t3-g2#3](https://github.com/xrehpicx/t3-g2/pull/3) and [xrehpicx/t3-g2#4](https://github.com/xrehpicx/t3-g2/pull/4) by Aaron Storrer and [xrehpicx/t3-g2#5](https://github.com/xrehpicx/t3-g2/pull/5); picker idea from [xrehpicx/t3-g2#2](https://github.com/xrehpicx/t3-g2/pull/2) by Kelvin Jardin. Changes are offered upstream first.
+> victorstein's version of [h3cz/t3-g2](https://github.com/h3cz/t3-g2), itself a fork of [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2) by Raj Sharma (MIT). Includes [xrehpicx/t3-g2#3](https://github.com/xrehpicx/t3-g2/pull/3) and [xrehpicx/t3-g2#4](https://github.com/xrehpicx/t3-g2/pull/4) by Aaron Storrer and [xrehpicx/t3-g2#5](https://github.com/xrehpicx/t3-g2/pull/5); picker idea from [xrehpicx/t3-g2#2](https://github.com/xrehpicx/t3-g2/pull/2) by Kelvin Jardin. Changes are offered upstream first.
 
 Your pinned [T3 Code](https://github.com/pingdotgg/t3code) threads on Even Realities G2 glasses: what each agent is doing right now, its replies as they stream in, and push-to-talk voice messages that steer it. Start new threads by voice too.
 
-It runs as an Even Hub app on your phone and talks straight to your own T3 server, paired the same way as T3's mobile app. No bridge, no cloud service, no transcription service: the agent transcribes your audio on your machine.
+It runs as an Even Hub app on your phone and talks straight to your own T3 server, paired the same way as T3's mobile app. No bridge, no cloud service, no transcription service: your T3 server turns your voice into text with its own speech model.
 
 | Pinned threads | A thread, live | Answering a question |
 |---|---|---|
@@ -85,7 +85,7 @@ The app's page in the Even Realities app holds everything the glasses don't, in 
    Leave out `orchestration:operate` for a watch-only pairing (no sending, answering, task control). `filesystem:read` lets the glasses show pictures and HTML an agent saved as a file and linked in a reply (`![chart](C:\path\chart.png)`); without it only attached pictures open. `diagnostics:read` adds spend and tokens to the Usage page; `providers:manage` lets you spend reset credits from the glasses. These three are optional.
 3. Open G2 for T3 Code in the Even Realities app, enter the address and code. Pair more machines the same way; their pinned threads are merged.
 
-Voice messages are transcribed by the agent on the machine running the thread, so that machine needs speech-to-text, for example [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a model in `~/.cache/whisper-models`. The instructions sent with each voice message can be edited on the phone; a note on how many lines of reply fit the screen (fewer when comfortable, more when compact) is added automatically.
+The T3 server turns voice messages into text with its own speech model (Settings → Voice in T3), in the language you speak. When it cannot, the recording goes to the thread and the agent transcribes it, so then that machine needs speech-to-text, for example [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`) with a model in `~/.cache/whisper-models`. The instructions sent with each voice message can be edited on the phone; a note on how many lines of reply fit the screen (fewer when comfortable, more when compact) is added automatically.
 
 ## Develop
 
@@ -127,7 +127,7 @@ The first `npm run e2e` needs a browser: `npx playwright install chromium`.
 
 The end-to-end tests in `e2e/` run the production build in headless Chromium in demo mode, so no T3 server is needed. A fake Even bridge (`e2e/fake-bridge.ts`), injected by Playwright only, stands in for the Even app: it answers the SDK's calls, keeps storage in memory, records what each glasses text container shows, and lets a test send taps, swipes, holds and audio. They cover the phone tabs, the glasses list and thread screens, and the voice-send countdown (send when left alone; tap, then hold cancels with nothing sent). The app code ships unchanged.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `hecz`: typecheck, unit tests with coverage, build, `npm run pack` (public build isolated from personal env, checked against an origin allowlist) with the `.ehpk` uploaded as an artifact, and the Playwright suite. Pushing a tag `v<version>` that matches `app.json` and points at a commit on `hecz` also attaches the `.ehpk` to a GitHub Release. See [CONTRIBUTING.md](CONTRIBUTING.md).
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`: typecheck, unit tests with coverage, build, `npm run pack` (public build isolated from personal env, checked against an origin allowlist) with the `.ehpk` uploaded as an artifact, and the Playwright suite. Pushing a tag `v<version>` that matches `app.json` and points at a commit on `main` also attaches the `.ehpk` to a GitHub Release. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Layout
 
@@ -156,9 +156,9 @@ See [PRIVACY.md](PRIVACY.md). In short: the app only talks to servers you pair, 
 
 ## Support
 
-Questions or problems: https://github.com/h3cz/t3-g2/issues
+Questions or problems: https://github.com/victorstein/t3-g2/issues
 
-Security vulnerabilities: https://github.com/h3cz/t3-g2/security/advisories/new
+Security vulnerabilities: https://github.com/victorstein/t3-g2/security/advisories/new
 
 ## License
 

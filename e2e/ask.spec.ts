@@ -74,7 +74,7 @@ test.describe('one agent', () => {
     await expect.poll(() => launches(t3, GAMMA).length).toBe(1)
     const [launch] = launches(t3, GAMMA)
     expect(launch.projectId).toBe('p-api') // the project of the thread the picture is in
-    expect(launch.initialMessage.text).toContain('My spoken question (the attached WAV) is about a picture')
+    expect(launch.initialMessage.text).toContain('My spoken question is about a picture')
     expect(launch.initialMessage.text).toContain('glasses-json')
     // The picture (a data URI, so not a file on the machine) goes first, then the question.
     expect(launch.initialMessage.attachments.map(a => [a.type, a.mimeType])).toEqual([['file', 'image/svg+xml'], ['file', 'audio/wav']])

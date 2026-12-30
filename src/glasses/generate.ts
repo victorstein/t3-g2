@@ -26,11 +26,11 @@ export const GLASSES_MODE_TEXT = [
 /** The safe SVG elements the glasses draw (see svgImage.ts). */
 const SVG_FALLBACK = `If you cannot generate or save a raster image, draw it instead as one SVG file saved as ./${GENERATED_DIR}/<name>.svg: a single <svg viewBox="0 0 576 288"> using only g, line, polyline, polygon, rect, circle, ellipse, path and text, with bright strokes on a black background, and no images, links, styles, scripts or entities. Link that file the same way.`
 
-/** The message that goes with the spoken brief (the WAV attached to it). */
+/** The message that goes with the spoken brief. `spoken` is the brief, or the voice instructions when a WAV holds it. */
 export function generatePrompt(glassesMode: boolean, spoken?: string): string {
   return [
     ...(spoken ? [spoken, ''] : []),
-    'My spoken brief (the attached WAV) describes an image I want to see on my glasses.',
+    'My spoken brief describes an image I want to see on my glasses.',
     'Use your image generation tool (image_generation) to make it.',
     `Save the result as a PNG under ./${GENERATED_DIR}/ in this workspace (create the folder if needed), with a short kebab-case file name, e.g. ./${GENERATED_DIR}/harbor-at-night.png.`,
     `Reply with one markdown image link to the saved file by its workspace-relative path, e.g. ![harbor at night](${GENERATED_DIR}/harbor-at-night.png), and at most one short line besides. No other images or links.`,

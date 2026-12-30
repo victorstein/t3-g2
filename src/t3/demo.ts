@@ -343,6 +343,9 @@ export class DemoMachine extends Machine {
   }
 
   /** Voice in demo mode: the message shows up, then a reply streams in. Audio is discarded. */
+  /** Demo mode has no server, so nothing is transcribed and the voice message stays here. */
+  override async transcribe(): Promise<string | null> { return null }
+
   override async sendVoice(target: { id: string }, _wav?: Uint8Array, _prompt?: string, photo?: unknown) {
     const t = this.threads.get(target.id)
     if (!t) throw new Error('This thread is no longer available.')

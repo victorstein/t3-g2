@@ -10,7 +10,7 @@ import type { DiagStep } from '../t3/diagnose'
 import type { PinnedThread } from '../t3/types'
 
 /** Built at run time: the bundle must hold no literal URL the store's network-whitelist scan could flag. */
-export const REPO_URL = ['https', 'github.com/h3cz/t3-g2'].join(':' + '//')
+export const REPO_URL = ['https', 'github.com/victorstein/t3-g2'].join(':' + '//')
 
 /** Where the licence text ships: public/LICENSE.txt, copied next to index.html in the package. */
 export const LICENCE_PATH = `${import.meta.env.BASE_URL}LICENSE.txt`

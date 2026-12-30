@@ -179,6 +179,98 @@ function setup(sendDelay = 3) {
   }
 }
 
+describe('speech turned into text by the T3 server', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  /** Thread A open, and a server that hears `words` after `ms`. */
+  async function hearing(words: string | null, ms = 0) {
+    const g = setup()
+    const sendText = vi.fn(async (_thread: { id: string }, _text: string) => {})
+    const transcribe = vi.fn(() => new Promise<string | null>(resolve => setTimeout(() => resolve(words), ms)))
+    Object.assign(g.machines.m1, { sendText, transcribe })
+    await g.start()
+    await g.openFromPhone('a')
+    return { ...g, sendText, transcribe }
+  }
+
+  it('shows the words during the countdown and sends them, not the recording', async () => {
+    const g = await hearing('run the tests again')
+    await g.record()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(g.peek.statusRow(false).text).toContain('“run the tests again”')
+    expect(g.sendText).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+    expect(g.sendText.mock.calls[0][0].id).toBe('a')
+    expect(g.sendText.mock.calls[0][1]).toMatch(/^run the tests again\n\nI read your reply on small glasses/)
+    expect(g.sendVoice).not.toHaveBeenCalled()
+  })
+
+  it('waits for slow words after the countdown', async () => {
+    const g = await hearing('slow words', 9000)
+    await g.record()
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(g.sendText).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelling after reading the words sends nothing', async () => {
+    const g = await hearing('wrong words')
+    await g.record()
+    await g.input.tap()
+    await g.input.longPress()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(g.sendText).not.toHaveBeenCalled()
+    expect(g.sendVoice).not.toHaveBeenCalled()
+  })
+
+  it('does not show the late words of a cancelled recording during the next one', async () => {
+    const g = await hearing('old words', 2000)
+    await g.record()
+    await g.input.tap()
+    await g.input.longPress()
+    await vi.advanceTimersByTimeAsync(1500)
+    g.transcribe.mockImplementation(() => new Promise(() => {}))
+    await g.record()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(g.peek.statusRow(false).text).toContain('sending in')
+  })
+
+  it('sends nothing when no words were heard, and the next message still goes', async () => {
+    const g = await hearing('')
+    await g.record()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.peek.notice).toBe('Heard no words. Nothing was sent.')
+    expect(g.sendText).not.toHaveBeenCalled()
+    expect(g.sendVoice).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(4000)
+    g.transcribe.mockImplementation(async () => 'now you hear me')
+    await g.record()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.sendText).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the recording when the server cannot tell the words', async () => {
+    const g = await hearing(null)
+    await g.record()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.sendVoice).toHaveBeenCalledTimes(1)
+    expect(g.sendText).not.toHaveBeenCalled()
+  })
+
+  it('starts a new thread with the words and no attachment', async () => {
+    const g = await hearing('build me a clock')
+    await g.peek.openCompose('thread')
+    await g.record()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(g.launch).toHaveBeenCalledTimes(1)
+    expect(g.launch.mock.calls[0][1].text).toMatch(/^build me a clock/)
+    expect(g.launch.mock.calls[0][1]).not.toHaveProperty('attachment')
+  })
+})
+
 describe('voice send grace period, through the controller', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
@@ -1258,7 +1350,7 @@ describe('pictures in a thread', () => {
       expect(g.launch).toHaveBeenCalledTimes(1)
       const [machineId, input] = g.launch.mock.calls[0] as unknown as [string, { text: string; title: string; attachment?: { mimeType: string }; photo?: { mimeType: string; name: string }; settings: { projectId: string } }]
       expect(machineId).toBe('m1')
-      expect(input.text).toContain('My spoken question (the attached WAV) is about a picture')
+      expect(input.text).toContain('My spoken question is about a picture')
       expect(input.text).toContain('glasses-json')
       expect(input.attachment?.mimeType).toBe('audio/wav')
       expect(input.photo).toMatchObject({ mimeType: 'image/png', name: 'chart.png' })

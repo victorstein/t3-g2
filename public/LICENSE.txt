@@ -30,8 +30,11 @@ SOFTWARE.
 
 --- NOTICE ---
 
-T3 Code G2 (h3cz)
-github.com/h3cz/t3-g2
+T3 Code G2 (victorstein)
+github.com/victorstein/t3-g2
+
+This is a fork of T3 Code G2 by h3cz (github.com/h3cz/t3-g2). What follows is
+the notice of that version.
 
 This is a fork of T3 Code G2 by Raj Sharma (github.com/xrehpicx/t3-g2),
 used under the MIT License. The original copyright and permission notice are

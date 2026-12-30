@@ -16,6 +16,7 @@ import { respondToRequest, sendTextMessage, sendVoiceMessage, type RequestRespon
 import type { Session } from './session'
 import { applyShellItem, emptyShell, type ShellItem, type ShellState } from './shellStore'
 import { openStream, type StreamHandle } from './stream'
+import { transcribe } from './transcribe'
 import type { PinnedThread, ThreadStatus } from './types'
 import { fetchShell } from './http'
 import { fromSnapshot as shellFromSnapshot } from './shellStore'
@@ -339,6 +340,16 @@ export class Machine {
     })()
 
     return { close() { closed = true; handle?.close(); clearInterval(poller) } }
+  }
+
+  /** The words in a recording, by this server's own speech model. Null when it cannot tell: send the WAV then. */
+  async transcribe(pcm16: Uint8Array): Promise<string | null> {
+    try {
+      return await this.guard(() => transcribe(this.net, this.session, pcm16))
+    } catch (error) {
+      if (error instanceof AuthError) throw error
+      return null
+    }
   }
 
   sendVoice(thread: { id: string; status: ThreadStatus }, wav: Uint8Array, prompt: string, photo?: Attachment, stillValid?: StillValid) {

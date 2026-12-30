@@ -2,15 +2,15 @@
 
 ## Branches
 
-- **`hecz`** is this fork's main branch and its default. Every change lands here through a pull request, and CI must be green first.
-- **Upstream** is [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2). Changes meant for upstream are offered there as their own pull requests, from a branch cut from upstream's `main`, not from `hecz`. Keep them free of fork-only changes (the package id, name and credits in `app.json`, this CI setup, personal settings) so they apply cleanly.
-- Work on a short-lived branch from `hecz` (`fix/...`, `feat/...`, `ci/...`), one change per pull request.
+- **`main`** is this fork's main branch and its default. Every change lands here through a pull request, and CI must be green first.
+- **Upstream** is [xrehpicx/t3-g2](https://github.com/xrehpicx/t3-g2). Changes meant for upstream are offered there as their own pull requests, from a branch cut from upstream's `main`, not from `main`. Keep them free of fork-only changes (the package id, name and credits in `app.json`, this CI setup, personal settings) so they apply cleanly.
+- Work on a short-lived branch from `main` (`fix/...`, `feat/...`, `ci/...`), one change per pull request.
 
 Remotes, as used here:
 
 ```sh
 git remote add upstream https://github.com/xrehpicx/t3-g2  # upstream: fetch only
-git remote add origin https://github.com/h3cz/t3-g2.git    # this fork: push here
+git remote add origin https://github.com/victorstein/t3-g2.git    # this fork: push here
 ```
 
 ## Setup
@@ -41,7 +41,7 @@ npm run pack             # t3-g2.ehpk with the public manifest
 
 - `npm run pack` uses the committed `app.json` (generic `*.ts.net` whitelist) and builds with `--mode public`: env files come only from the committed `env/public/`, and `VITE_*` variables in your shell are ignored. `scripts/check-public-package.mjs` then fails the pack if any file handed to the packer, or the `.ehpk` itself, mentions a tailnet host, a 100.64.0.0/10 address, or an origin outside its allowlist. That is the only package CI builds or releases.
 - `npm run pack:personal` adds your own origins from `.env.personal.local`. Use it for your own phone only. Never commit that file, and never upload or attach a personal package anywhere public.
-- To release: bump `version` in `app.json` and `package.json`, merge to `hecz`, then push a tag `v<version>`. CI attaches `t3-g2-v<version>.ehpk` to a GitHub Release. Uploading to Even Hub is done by hand.
+- To release: bump `version` in `app.json` and `package.json`, merge to `main`, then push a tag `v<version>`. CI attaches `t3-g2-v<version>.ehpk` to a GitHub Release. Uploading to Even Hub is done by hand.
 
 ## Pull requests
 
