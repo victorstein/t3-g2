@@ -1,6 +1,7 @@
 // Runs all the time under launchd and tells Home Assistant when a Claude needs the person, failed or finished long work.
 // Home Assistant notifies the phone, and the Even app shows that on the glasses. It also hears a sign of life every
 // two minutes, sent only when T3 answered: without one for ten minutes it says so itself, or silence would look like "all fine".
+// While the file `alerts-off` exists it tells nothing and takes away what it told before. Only the sign of life goes on.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync } from 'node:fs'
@@ -28,13 +29,15 @@ let lastSign = (recall(file('alert-sign.json')) as { at?: number } | undefined)?
 let lastWarning = 0
 let held: Moment[] = []
 
+const isOff = () => existsSync(file('alerts-off'))
+
 async function send(body: object) {
   const answer = await fetch(read('alert-webhook'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_TIMEOUT_MS) })
   if (!answer.ok) throw new Error('refused')
   if (lastSign && Date.now() - lastSign > SILENT_TOO_LONG_MS) {
     signed()
     await sleep(BETWEEN_MS)
-    await send({ tag: 'watch', title: 'Claude alerts work again', message: 'You may have missed some while they were off.' })
+    if (!isOff()) await send({ tag: 'watch', title: 'Claude alerts work again', message: 'You may have missed some while they were off.' })
   }
   signed()
   await sleep(BETWEEN_MS)
@@ -47,6 +50,7 @@ function signed() {
 
 async function look() {
   const seen = await readShell()
+  if (isOff()) return tell({ ...seen, threads: [] })
   const own = existsSync(file('own-threads')) ? ownThreads(read('own-threads')) : []
   const state = fingerprint(seen)
   // Reading messages is the slow part, and only a message or the end of a turn changes what it finds.
@@ -59,8 +63,11 @@ async function look() {
     known = state
   }
   const shell = asOwn(seen, own, spoken)
-  const threads = shell.threads.map(t => ({ ...t, askedAt: questions.get(t.id) }))
-  const { alerts, told, waiting } = alertsDue({ ...shell, threads }, (recall(file('told.json')) ?? {}) as Told, new Date(), held)
+  await tell({ ...shell, threads: shell.threads.map(t => ({ ...t, askedAt: questions.get(t.id) })) })
+}
+
+async function tell(shell: ShellSnapshot) {
+  const { alerts, told, waiting } = alertsDue(shell, (recall(file('told.json')) ?? {}) as Told, new Date(), held)
   for (const { tag, title = '', message = 'clear_notification' } of alerts) {
     await send({ tag: createHash('sha256').update(tag).digest('hex').slice(0, 12), title, message })
     // To judge a day: how many came, and how long after the moment itself.

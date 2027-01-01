@@ -21,6 +21,10 @@ describe('alerts', () => {
     expect(due([asks], first.told, 25).alerts).toEqual([])
     expect(due([thread({ status: 'running', latestRunStartedAt: iso(30), latestUserAuthoredMessageAt: iso(29) })], first.told, 35)).toMatchObject({ alerts: [{ tag: 'a' }], told: {} })
   })
+  it('takes everything away when switched off, which hides all threads', () => {
+    const { told, waiting } = due([asks, { ...asks, id: 'b' }], {}, 20)
+    expect(due([], told, 25, waiting)).toEqual({ alerts: [{ tag: 'a' }, { tag: 'b' }], told: {}, waiting: [] })
+  })
   it('does not repeat a question because another agent woke the thread', () => {
     const { told } = due([asks], {}, 20)
     const woken = due([thread({ status: 'running', latestRunStartedAt: iso(30) })], told, 35)
