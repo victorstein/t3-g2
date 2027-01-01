@@ -5,8 +5,8 @@ import type { PinnedThread } from './types'
 
 const DOWNLOAD_MS = 6_000
 
-/** A link where a thread takes six seconds to arrive and no socket ever opens. */
-function slowMachine() {
+/** A link where a thread takes a while to arrive and no socket ever opens. */
+function slowMachine(downloadMs = DOWNLOAD_MS) {
   const downloads = { started: 0, active: 0, peak: 0 }
   const net = {
     inEven: false,
@@ -19,7 +19,7 @@ function slowMachine() {
         const timer = setTimeout(() => {
           downloads.active--
           resolve(new Response(JSON.stringify({ snapshotSequence: 1, projection: { messages: [], visibleTurnItems: [] } })))
-        }, DOWNLOAD_MS)
+        }, downloadMs)
         init?.signal?.addEventListener('abort', () => { clearTimeout(timer); downloads.active--; reject(init.signal!.reason) }, { once: true })
       })
     },
@@ -58,5 +58,25 @@ describe('following threads on a slow link', () => {
     expect(downloads.started).toBeGreaterThan(2)
     expect(downloads.peak).toBe(1)
     open.close()
+  })
+
+  it('lets a big thread take 25 seconds to arrive', async () => {
+    const { machine, downloads } = slowMachine(25_000)
+    const onLive = vi.fn()
+    const open = machine.openThread('t1', onLive)
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(onLive).toHaveBeenCalledOnce()
+    expect(downloads.started).toBe(1)
+    open.close()
+  })
+
+  it('hands out what the list already has of a thread, and nothing once it left the list', async () => {
+    const { machine } = slowMachine()
+    machine.watch([thread('running')], { activity: true, reply: false })
+    expect(machine.loaded('t1')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(DOWNLOAD_MS)
+    expect(machine.loaded('t1')?.sequence).toBe(1)
+    machine.watch([], { activity: false, reply: false })
+    expect(machine.loaded('t1')).toBeUndefined()
   })
 })

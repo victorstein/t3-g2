@@ -65,6 +65,8 @@ interface Watched {
 
 const FALLBACK_POLL_MS = 10_000
 const THREAD_FALLBACK_POLL_MS = 4_000
+/** A long thread is some 100 KB compressed, and a download cut short starts again from nothing. */
+const THREAD_TIMEOUT_MS = 30_000
 const STREAM_GRACE_MS = 8_000
 /** Config cache is re-validated at most once per 10 min on reconnect; always on explicit request. */
 const CONFIG_CACHE_TTL_MS = 10 * 60_000
@@ -220,7 +222,7 @@ export class Machine {
         entry.stream = null
         if (wants.reply && entry.fetchedFor !== t.updatedAt) {
           entry.fetchedFor = t.updatedAt
-          void fetchThread(this.net, this.session, t.id, entry.dropped.signal)
+          void fetchThread(this.net, this.session, t.id, entry.dropped.signal, THREAD_TIMEOUT_MS)
             .then(snapshot => { entry.live = liveFromSnapshot(snapshot as never); this.onChange() })
             .catch(() => {}) // tried again when the thread next changes
         }
@@ -228,8 +230,13 @@ export class Machine {
     }
   }
 
+  /** What the list already has of a thread, to show while a fresh copy is on its way. */
+  loaded(threadId: string): ThreadLive | undefined {
+    return this.watched.get(threadId)?.live ?? undefined
+  }
+
   glance(threadId: string): Glance | undefined {
-    const live = this.watched.get(threadId)?.live
+    const live = this.loaded(threadId)
     if (!live) return undefined
     const reply = live.messages.findLast(m => m.role === 'assistant' && m.text.trim())
     return { step: currentStep(live)?.label ?? null, reply: reply?.text ?? null, request: live.requests[0] ?? null }
@@ -345,7 +352,7 @@ export class Machine {
     const emit = (next: ThreadLive) => { live = next; if (!closed) onLive(next) }
 
     const load = async () => {
-      const snapshot = await fetchThread(this.net, this.session, threadId, cancel.signal)
+      const snapshot = await fetchThread(this.net, this.session, threadId, cancel.signal, THREAD_TIMEOUT_MS)
       if (!closed) emit(liveFromSnapshot(snapshot as never))
     }
 

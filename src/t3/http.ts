@@ -102,10 +102,10 @@ export async function fetchShell(net: Net, session: Session): Promise<ShellSnaps
   return json<ShellSnapshot>(response)
 }
 
-export async function fetchThread(net: Net, session: Session, threadId: string, cancel?: AbortSignal): Promise<ThreadBounded> {
+export async function fetchThread(net: Net, session: Session, threadId: string, cancel?: AbortSignal, timeoutMs = FETCH_TIMEOUT_MS): Promise<ThreadBounded> {
   const response = await net.fetch(
     `${session.origin}/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1`,
-    { headers: headers(session), signal: fetchTimeout(FETCH_TIMEOUT_MS, cancel) },
+    { headers: headers(session), signal: fetchTimeout(timeoutMs, cancel) },
   )
   return json<ThreadBounded>(response)
 }

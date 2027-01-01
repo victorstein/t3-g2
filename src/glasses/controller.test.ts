@@ -2874,3 +2874,40 @@ describe('scrolling the thread list', () => {
     expect(watch.mock.lastCall![0]).toEqual([])
   })
 })
+
+describe('opening a thread the list already loaded', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  const said = (text: string): ThreadMessage => ({ id: text, role: 'assistant', text, createdAt: '2026-12-05T10:00:00.000Z' }) as ThreadMessage
+  const liveWith = (sequence: number, ...texts: string[]): ThreadLive => ({ ...emptyLive(), sequence, messages: texts.map(said) })
+
+  async function opened(known: ThreadLive | undefined) {
+    const t = setup()
+    let arrive: (live: ThreadLive) => void = () => {}
+    let watching = true
+    Object.assign(t.machines.m1, {
+      watch: (threads: unknown[]) => { watching = threads.length > 0 },
+      loaded: () => (watching ? known : undefined),
+      openThread: (_id: string, onLive: (live: ThreadLive) => void) => { arrive = onLive; return { close() {} } },
+    })
+    await t.start()
+    await t.emit()
+    await t.openFromPhone('a')
+    return { t, arrive: async (live: ThreadLive) => { arrive(live); await vi.advanceTimersByTimeAsync(1_000) } }
+  }
+
+  it('shows it at once, then the fresh one when it arrives', async () => {
+    const { t, arrive } = await opened(liveWith(1, 'Known reply'))
+    expect(t.peek.sent.get('body')).toContain('Known reply')
+    await arrive(liveWith(2, 'Known reply', 'Newest reply'))
+    expect(t.peek.sent.get('body')).toContain('Newest reply')
+  })
+
+  it('says it is loading when there is nothing to show yet', async () => {
+    const { t, arrive } = await opened(undefined)
+    expect(t.peek.sent.get('body')).toContain('Loading')
+    await arrive(liveWith(1, 'First reply'))
+    expect(t.peek.sent.get('body')).toContain('First reply')
+  })
+})

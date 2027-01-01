@@ -1215,14 +1215,15 @@ export class GlassesController {
   private async open(thread: PinnedThread) {
     this.closeThreadStream()
     this.closePageStream()
-    this.unwatchAll()
     const machine = this.machineOf(thread)
+    const loaded = machine?.loaded(thread.id) // before the list lets go of it
+    this.unwatchAll()
     if (!machine) return
     this.current = thread
     this.screen = 'thread'
     this.viewer = null
     this.loader.cancel()
-    this.live = emptyLive()
+    this.live = loaded ?? emptyLive()
     this.scroll = initialScroll()
     this.notice = ''
     this.markSeen(thread)
