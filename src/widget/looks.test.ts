@@ -101,7 +101,7 @@ describe('no two equal ones on a screen, over long random days', () => {
       }
     }
     expect([...crowds].sort()).toEqual([0, 1, 2, 3, 4])
-  })
+  }, 30_000) // GitHub's machines take 4 to 6 seconds, past the usual limit of 5
 })
 
 it('nobody is forgotten when the pictures cannot be read for once, or T3 is away', () => {
