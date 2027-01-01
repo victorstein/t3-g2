@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.stein.t3-g2-alerts</string>
+  <key>ProgramArguments</key><array><string>NODE</string><string>HOME_FOLDER/.local/share/t3-g2-widget/alert.mjs</string></array>
+  <key>EnvironmentVariables</key><dict><key>HOME</key><string>HOME_FOLDER</string></dict>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardErrorPath</key><string>HOME_FOLDER/Library/Logs/t3-g2-alerts.log</string>
+</dict></plist>

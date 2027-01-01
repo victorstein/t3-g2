@@ -32,6 +32,8 @@ export interface WidgetThread extends ThreadShell {
   group?: { name: string } | null
   /** Only what the person wrote: T3 leaves out agent messages and wakes here. */
   latestUserAuthoredMessageAt?: string | null
+  hasActionableProposedPlan?: boolean
+  latestUserMessageAt?: string | null
   /** Added by `withQuestions`: when a turn ended with a question that is still open. */
   askedAt?: string
 }
@@ -48,7 +50,7 @@ const isSubagent = (t: WidgetThread) => t.lineage.relationshipToParent === 'suba
 const timeOf = (date: string) => Date.parse(date) || Number.MAX_SAFE_INTEGER
 
 /** From the folder of its project and its group. Undefined when neither says it, or they disagree: no label beats a wrong one. */
-function kindOf(t: WidgetThread, projects: ProjectShell[]): Kind | undefined {
+export function kindOf(t: WidgetThread, projects: ProjectShell[]): Kind | undefined {
   const folders = projects.find(p => p.id === t.projectId)?.workspaceRoot?.split('/') ?? []
   const said = new Set([...folders, t.group?.name ?? ''].map(name => name.toLowerCase()).filter(name => name === 'personal' || name === 'work'))
   return said.size === 1 ? ([...said][0] as Kind) : undefined
@@ -115,7 +117,7 @@ export function statusView(snapshot: ShellSnapshot, now: Date, version = '', war
   return { ...listOf(agents, now, version), ...desksView(agents, now, wardrobe) }
 }
 
-function agentsIn(snapshot: ShellSnapshot, now: Date): Agents {
+export function agentsIn(snapshot: ShellSnapshot, now: Date): Agents {
   const threads = (snapshot.threads as WidgetThread[]).filter(t => !t.archivedAt && !t.deletedAt && !isSnoozed(t, now.getTime()))
   const longestFirst = (a: Row, b: Row) => a.since - b.since
   const rowsOf = (read: (t: WidgetThread) => Row | null) => threads.flatMap(t => {

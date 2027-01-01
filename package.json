@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "pack:personal": "tsc --noEmit && vite build --mode personal && node scripts/pack.mjs --personal",
     "pack:widget": "npm run pack -- --widget",
-    "build:widget-server": "vite build --ssr src/widget/serve.ts --outDir build/widget-server"
+    "build:widget-server": "vite build --ssr src/widget/serve.ts --outDir build/widget-server",
+    "build:alerts": "vite build --ssr src/widget/alert.ts --outDir build/widget-alert"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

@@ -1,0 +1,68 @@
+{
+  "alias": "Claude alerts to the glasses",
+  "description": "The Mac calls this when a Claude needs you, and every two minutes as a sign of life. Ten minutes without a call gives one warning. Restart mode makes each call start the ten minutes again.",
+  "mode": "restart",
+  "triggers": [
+    {
+      "trigger": "webhook",
+      "id": "mac",
+      "webhook_id": "WEBHOOK_ID",
+      "allowed_methods": [
+        "POST"
+      ],
+      "local_only": true
+    },
+    {
+      "trigger": "homeassistant",
+      "event": "start",
+      "id": "start"
+    }
+  ],
+  "conditions": [],
+  "actions": [
+    {
+      "if": [
+        {
+          "condition": "template",
+          "value_template": "{{ trigger.id == 'mac' and trigger.json.tag is defined }}"
+        }
+      ],
+      "then": [
+        {
+          "action": "notify.mobile_app_YOUR_PHONE",
+          "continue_on_error": true,
+          "data": {
+            "title": "{{ trigger.json.title }}",
+            "message": "{{ trigger.json.message }}",
+            "data": {
+              "tag": "claude-{{ trigger.json.tag }}",
+              "channel": "Agents",
+              "importance": "high",
+              "priority": "high",
+              "ttl": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "delay": {
+        "minutes": 10
+      }
+    },
+    {
+      "action": "notify.mobile_app_YOUR_PHONE",
+      "data": {
+        "title": "Claude alerts stopped",
+        "message": "No sign from the Mac for 10 minutes. Silence no longer means all is well.",
+        "data": {
+          "tag": "claude-watch",
+          "channel": "Agents",
+          "importance": "high",
+          "priority": "high",
+          "ttl": 0
+        }
+      }
+    }
+  ]
+}
