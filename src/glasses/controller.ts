@@ -56,6 +56,8 @@ const SEEN_KEY = 't3g2.seen'
 const NO_WORDS = 'Heard no words. Nothing was sent.'
 const NOTICE_MS = 4_500
 const RENDER_MS = 300
+/** How long the list must rest after a swipe before the threads in view are followed. */
+const WATCH_SETTLE_MS = 500
 const LEVEL_SLOTS = 8
 /** Items in the glasses' own menu (tap, then long press). */
 const MENU_CANCEL_SEND = 1
@@ -340,6 +342,8 @@ export class GlassesController {
   private notice = ''
   private noticeTimer: ReturnType<typeof setTimeout> | undefined
   private renderTimer: ReturnType<typeof setTimeout> | undefined
+  /** Set while the list is being swiped through: following every thread that passes by would clog a slow link. */
+  private watchTimer: ReturnType<typeof setTimeout> | undefined
   private seen: Record<string, string> = {}
   private rendering: Promise<void> = Promise.resolve()
   /** A hands-free recording: started from the menu, so it keeps going after the touchpad is released. */
@@ -688,6 +692,7 @@ export class GlassesController {
 
   /** Tells each machine which threads the list is showing, so it can follow what they are doing. */
   private watchVisible() {
+    if (this.watchTimer) return
     const { listFields } = this.fleet.state.settings
     const wants = { activity: listFields.includes('activity'), reply: listFields.includes('reply') }
     // Rows are `+ New thread` then the threads; keep a little beyond the window so scrolling is instant.
@@ -696,6 +701,19 @@ export class GlassesController {
       const machineObject = this.fleet.machine(machine.id)
       machineObject?.watch(wants.activity || wants.reply ? shown.filter(t => t.machineId === machine.id) : [], wants)
     }
+  }
+
+  private pauseWatching() {
+    clearTimeout(this.watchTimer)
+    this.watchTimer = setTimeout(() => {
+      this.endWatchPause()
+      if (this.screen === 'list') void this.renderList()
+    }, WATCH_SETTLE_MS)
+  }
+
+  private endWatchPause() {
+    clearTimeout(this.watchTimer)
+    this.watchTimer = undefined
   }
 
   private cursor(rows: ListRow[]): number {
@@ -780,6 +798,7 @@ export class GlassesController {
 
   /** Stops following the threads a list or the dashboard was showing; the next page says what it needs. */
   private unwatchAll() {
+    this.endWatchPause()
     for (const m of this.fleet.state.machines) this.fleet.machine(m.id)?.watch([], { activity: false, reply: false })
   }
 
@@ -1154,6 +1173,7 @@ export class GlassesController {
     // Reached the last loaded thread: load the next page, so there is always more below.
     const sepAbove = rows.some((r, i) => r.key === SEP_KEY && i < next)
     this.loaded = loadedFor(this.loaded, next - (sepAbove ? 1 : 0), this.threads.length)
+    this.pauseWatching()
     void this.renderList()
   }
 

@@ -10,11 +10,14 @@ const FETCH_TIMEOUT_MS = 8_000
 /**
  * Returns an AbortSignal that fires after `ms` milliseconds.
  * Falls back to a manual AbortController for WebView runtimes that do not implement
- * AbortSignal.timeout (some older Android system WebViews).
+ * AbortSignal.timeout (some older Android system WebViews). Those have no AbortSignal.any either, so
+ * `cancel`, which ends the request early, is joined by hand.
  */
-function fetchTimeout(ms = FETCH_TIMEOUT_MS): AbortSignal {
-  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
+function fetchTimeout(ms = FETCH_TIMEOUT_MS, cancel?: AbortSignal): AbortSignal {
+  if (!cancel && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
   const ctrl = new AbortController()
+  if (cancel?.aborted) ctrl.abort(cancel.reason)
+  cancel?.addEventListener('abort', () => ctrl.abort(cancel.reason), { signal: ctrl.signal })
   setTimeout(() => ctrl.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), ms)
   return ctrl.signal
 }
@@ -99,10 +102,10 @@ export async function fetchShell(net: Net, session: Session): Promise<ShellSnaps
   return json<ShellSnapshot>(response)
 }
 
-export async function fetchThread(net: Net, session: Session, threadId: string): Promise<ThreadBounded> {
+export async function fetchThread(net: Net, session: Session, threadId: string, cancel?: AbortSignal): Promise<ThreadBounded> {
   const response = await net.fetch(
     `${session.origin}/api/orchestration/threads/${encodeURIComponent(threadId)}/bounded?compactTurnItems=1&dedupeBodies=1&compactIds=1`,
-    { headers: headers(session), signal: fetchTimeout() },
+    { headers: headers(session), signal: fetchTimeout(FETCH_TIMEOUT_MS, cancel) },
   )
   return json<ThreadBounded>(response)
 }

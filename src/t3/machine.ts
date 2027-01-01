@@ -59,6 +59,8 @@ interface Watched {
   /** The thread's `updatedAt` when its snapshot was last fetched (replies only change when it does). */
   fetchedFor: string
   stream: OpenThread | null
+  /** Ends a reply download once the thread is no longer watched. */
+  dropped: AbortController
 }
 
 const FALLBACK_POLL_MS = 10_000
@@ -162,7 +164,7 @@ export class Machine {
   }
 
   stop() {
-    for (const w of this.watched.values()) w.stream?.close()
+    for (const w of this.watched.values()) { w.stream?.close(); w.dropped.abort() }
     this.watched.clear()
     this.stream?.close()
     this.stream = null
@@ -203,11 +205,12 @@ export class Machine {
     for (const [id, w] of this.watched) {
       if (ids.has(id)) continue
       w.stream?.close()
+      w.dropped.abort()
       this.watched.delete(id)
     }
     for (const t of visible) {
       let w = this.watched.get(t.id)
-      if (!w) this.watched.set(t.id, w = { live: null, fetchedFor: '', stream: null })
+      if (!w) this.watched.set(t.id, w = { live: null, fetchedFor: '', stream: null, dropped: new AbortController() })
       const entry = w
       // Working or waiting on you: follow it live, so the step and the open request stay current.
       if (wants.activity && (isBusy(t.status) || t.needsInput)) {
@@ -217,7 +220,7 @@ export class Machine {
         entry.stream = null
         if (wants.reply && entry.fetchedFor !== t.updatedAt) {
           entry.fetchedFor = t.updatedAt
-          void fetchThread(this.net, this.session, t.id)
+          void fetchThread(this.net, this.session, t.id, entry.dropped.signal)
             .then(snapshot => { entry.live = liveFromSnapshot(snapshot as never); this.onChange() })
             .catch(() => {}) // tried again when the thread next changes
         }
@@ -332,6 +335,8 @@ export class Machine {
   private follow(threadId: string, onLive: (live: ThreadLive) => void): () => void {
     warmRpc(this.net, this.session)
     let closed = false
+    let loading = false
+    const cancel = new AbortController()
     let live: ThreadLive | null = null
     let handle: StreamHandle | null = null
     let streaming = false
@@ -340,7 +345,7 @@ export class Machine {
     const emit = (next: ThreadLive) => { live = next; if (!closed) onLive(next) }
 
     const load = async () => {
-      const snapshot = await fetchThread(this.net, this.session, threadId)
+      const snapshot = await fetchThread(this.net, this.session, threadId, cancel.signal)
       if (!closed) emit(liveFromSnapshot(snapshot as never))
     }
 
@@ -349,10 +354,11 @@ export class Machine {
         await load()
       } catch (error) {
         if (error instanceof AuthError) return this.onAuthLost(this.id)
+        if (closed) return
         this.error = error instanceof Error ? error.message : 'Could not load the thread.'
         this.onChange()
         const gone = error instanceof ServerError && error.status < 500 // a deleted thread stays deleted
-        if (!closed && !gone) retry = setTimeout(() => void start(), THREAD_FALLBACK_POLL_MS)
+        if (!gone) retry = setTimeout(() => void start(), THREAD_FALLBACK_POLL_MS)
         return
       }
       if (closed) return
@@ -369,11 +375,16 @@ export class Machine {
         onState: state => { streaming = state === 'live' },
         onAuthLost: () => this.onAuthLost(this.id),
       })
-      poller = setInterval(() => { if (!streaming && !closed) void load().catch(() => {}) }, THREAD_FALLBACK_POLL_MS)
+      poller = setInterval(() => {
+        // On a slow link a download outlasts the interval; a second one would only slow the first.
+        if (streaming || closed || loading) return
+        loading = true
+        void load().catch(() => {}).finally(() => { loading = false })
+      }, THREAD_FALLBACK_POLL_MS)
     }
     void start()
 
-    return () => { closed = true; handle?.close(); clearInterval(poller); clearTimeout(retry) }
+    return () => { closed = true; cancel.abort(); handle?.close(); clearInterval(poller); clearTimeout(retry) }
   }
 
   /** The words in a recording, by this server's own speech model. Null when it cannot tell: send the WAV then. */

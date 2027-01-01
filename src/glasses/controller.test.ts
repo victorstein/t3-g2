@@ -2836,3 +2836,41 @@ describe('smart quick replies: answers suggested from the agent\'s last message'
     expect(g.peek.notice).toBe('● sent: Continue')
   })
 })
+
+describe('scrolling the thread list', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('moves at once, and follows the threads in view only once the swiping stops', async () => {
+    const t = setup()
+    t.state.threads = Array.from({ length: 30 }, (_, i) => threadOf(`t${i}`, `Thread ${i}`))
+    const watch = vi.fn()
+    Object.assign(t.machines.m1, { watch })
+    await t.start()
+    await t.emit()
+    watch.mockClear()
+    for (let i = 1; i <= 15; i++) {
+      await t.input.swipe()
+      expect(t.peek.sent.get('selected')).toContain(`Thread ${i - 1}`)
+      await vi.advanceTimersByTimeAsync(250)
+    }
+    await t.emit() // the feed changing meanwhile does not start them either
+    expect(watch).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(watch).toHaveBeenCalled()
+    expect(watch.mock.lastCall![0].map((thread: PinnedThread) => thread.id)).toContain('t14')
+  })
+
+  it('does not follow the list again after a thread was opened right after a swipe', async () => {
+    const t = setup()
+    const watch = vi.fn()
+    Object.assign(t.machines.m1, { watch })
+    await t.start()
+    await t.emit()
+    await t.input.swipe()
+    await t.input.tap()
+    expect(t.peek.screen).toBe('thread')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(watch.mock.lastCall![0]).toEqual([])
+  })
+})
